@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#B54A2B">
+  <meta name="description" content="RUMAHKU: pusat pegangan keluarga untuk dokumen pribadi, keuangan rumah, rencana jalan-jalan, goals, catatan, dan core memory.">
+  <title>RUMAHKU | Rumah Dokumen &amp; Keluarga</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/rumahku-icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('rumahku-theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.setAttribute('data-theme', saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./styles.css?v=16">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Lewati ke konten utama</a>
+
+  <div id="app-shell" class="app-shell">
+    <aside id="home-sidebar" class="sidebar" aria-label="Denah ruangan rumah">
+      <div class="sidebar-head">
+        <a href="#beranda" class="brand-mark" data-nav="beranda" aria-label="RUMAHKU Beranda">
+          <span class="brand-icon" id="brand-icon-slot"></span>
+          <span class="brand-text">
+            <span class="brand-name">RUMAHKU</span>
+            <span class="brand-sub">Rumah &amp; Keluarga</span>
+          </span>
+        </a>
+        <button
+          type="button"
+          id="sidebar-collapse-btn"
+          class="icon-btn desktop-only"
+          aria-label="Perkecil atau perluas bilah ruangan"
+          aria-expanded="true"
+          title="Ubah lebar bilah"
+        ></button>
+        <button
+          type="button"
+          id="drawer-close-btn"
+          class="icon-btn mobile-tablet-only"
+          aria-label="Tutup menu ruangan"
+        ></button>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Navigasi utama">
+        <div class="nav-group">
+          <p class="nav-group-label">Pintu Utama</p>
+          <a href="#beranda" class="nav-item" data-nav="beranda">
+            <span class="nav-icon" data-icon="home"></span>
+            <span class="nav-label">Serambi Depan</span>
+          </a>
+          <a href="#keluarga" class="nav-item" data-nav="keluarga">
+            <span class="nav-icon" data-icon="users"></span>
+            <span class="nav-label">Keluarga &amp; Siaga</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <p class="nav-group-label">Kehidupan Rumah</p>
+          <a href="#keuangan" class="nav-item" data-nav="keuangan">
+            <span class="nav-icon" data-icon="wallet"></span>
+            <span class="nav-label">Keuangan Rumah</span>
+          </a>
+          <a href="#kesehatan" class="nav-item" data-nav="kesehatan">
+            <span class="nav-icon" data-icon="medical"></span>
+            <span class="nav-label">Makan &amp; Kesehatan</span>
+          </a>
+          <a href="#perawatan" class="nav-item" data-nav="perawatan">
+            <span class="nav-icon" data-icon="checklist"></span>
+            <span class="nav-label">Perawatan &amp; Kendaraan</span>
+          </a>
+          <a href="#jalan" class="nav-item" data-nav="jalan">
+            <span class="nav-icon" data-icon="compass"></span>
+            <span class="nav-label">Rencana Jalan-Jalan</span>
+          </a>
+          <a href="#goals" class="nav-item" data-nav="goals">
+            <span class="nav-icon" data-icon="target"></span>
+            <span class="nav-label">Goals Keluarga</span>
+          </a>
+          <a href="#catatan" class="nav-item" data-nav="catatan">
+            <span class="nav-icon" data-icon="heart"></span>
+            <span class="nav-label">Catatan &amp; Kenangan</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-header">
+            <p class="nav-group-label">Dokumen &amp; Ruangan</p>
+            <button type="button" id="btn-add-room-side" class="text-action-btn" title="Tambah ruangan baru">
+              + Ruang
+            </button>
+          </div>
+          <a href="#semua" class="nav-item" data-nav="semua">
+            <span class="nav-icon" data-icon="file"></span>
+            <span class="nav-label">Semua Dokumen</span>
+            <span class="nav-count" id="nav-count-all">0</span>
+          </a>
+          <a href="#bundel" class="nav-item" data-nav="bundel">
+            <span class="nav-icon" data-icon="checklist"></span>
+            <span class="nav-label">Bundel Keperluan</span>
+          </a>
+          <a href="#kadaluarsa" class="nav-item" data-nav="kadaluarsa">
+            <span class="nav-icon" data-icon="calendar"></span>
+            <span class="nav-label">Masa Berlaku</span>
+            <span class="nav-count nav-count-alert" id="nav-count-expiring" hidden>0</span>
+          </a>
+          <div id="sidebar-rooms-list" class="rooms-nav-list"></div>
+        </div>
+
+        <div class="nav-group nav-group-bottom">
+          <p class="nav-group-label">Rumah &amp; Awan</p>
+          <a href="#pengaturan" class="nav-item" data-nav="pengaturan">
+            <span class="nav-icon" data-icon="settings"></span>
+            <span class="nav-label">Google Drive &amp; PIN</span>
+          </a>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="drive-pill-status" class="drive-status-box">
+          <span class="status-dot" id="drive-status-dot"></span>
+          <span class="drive-status-text" id="drive-status-text">Mode Lokal Offline</span>
+        </div>
+      </div>
+    </aside>
+
+    <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+    <div class="workspace-column">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button
+            type="button"
+            id="drawer-open-btn"
+            class="icon-btn mobile-tablet-only"
+            aria-label="Buka menu ruangan"
+            aria-expanded="false"
+            aria-controls="home-sidebar"
+          ></button>
+          <div class="topbar-title-wrap">
+            <span class="topbar-room-crumb" id="topbar-crumb">Rumah Kami</span>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button
+            type="button"
+            id="btn-global-search"
+            class="btn btn-ghost btn-compact"
+            aria-label="Cari di seluruh rumah"
+            title="Cari di seluruh rumah (Ctrl+K)"
+          >
+            <span class="btn-icon" data-icon="search"></span>
+            <span class="btn-label-desktop">Cari (Ctrl+K)</span>
+          </button>
+          <button
+            type="button"
+            id="btn-install-pwa"
+            class="btn btn-ghost btn-compact"
+            hidden
+          >
+            Pasang Aplikasi
+          </button>
+          <button
+            type="button"
+            id="btn-private-toggle"
+            class="icon-btn desktop-only"
+            aria-label="Tampilkan atau sembunyikan arsip khusus pribadi"
+            aria-pressed="false"
+            title="Mode Khusus Pribadi"
+          ></button>
+          <button
+            type="button"
+            id="btn-mask-toggle"
+            class="icon-btn"
+            aria-label="Sensor atau tampilkan nomor dokumen"
+            aria-pressed="true"
+            title="Sensor nomor penting"
+          ></button>
+          <button
+            type="button"
+            id="btn-theme-toggle"
+            class="icon-btn"
+            aria-label="Ganti tema siang atau malam"
+            title="Ganti mode Siang / Malam"
+          ></button>
+          <button
+            type="button"
+            id="btn-lock-now"
+            class="icon-btn"
+            aria-label="Kunci pintu rumah"
+            title="Kunci layar PIN"
+            hidden
+          ></button>
+          <button type="button" id="btn-add-doc-top" class="btn btn-primary">
+            <span class="btn-icon" data-icon="plus"></span>
+            <span class="btn-label-desktop">Simpan Dokumen</span>
+            <span class="btn-label-mobile">Simpan</span>
+          </button>
+        </div>
+      </header>
+
+      <main id="main-content" class="main-content" tabindex="-1">
+        <div id="view-loading" class="state-card" hidden>
+          <div class="spinner" aria-hidden="true"></div>
+          <p class="state-title">Membuka pintu rumah...</p>
+          <p class="state-desc">Menyiapkan ruangan, catatan keluarga, dan katalog dari perangkat Anda.</p>
+        </div>
+
+        <div id="view-error" class="state-card state-error" role="alert" hidden>
+          <p class="state-title">Gagal memuat ruangan</p>
+          <p class="state-desc" id="view-error-message">Terjadi kesalahan saat membaca penyimpanan lokal.</p>
+          <button type="button" id="btn-retry-init" class="btn btn-primary">Coba Lagi</button>
+        </div>
+
+        <div id="view-container" class="view-container"></div>
+      </main>
+
+      <footer class="app-footer">
+        <p>RUMAHKU menyimpan data keluarga &amp; dokumen secara lokal di peramban Anda (IndexedDB), serta mendukung tautan dan sinkronisasi Google Drive pribadi.</p>
+      </footer>
+    </div>
+
+    <nav class="mobile-bottom-nav" aria-label="Navigasi cepat seluler">
+      <a href="#beranda" class="mobile-nav-link" data-nav="beranda">
+        <span class="nav-icon" data-icon="home"></span>
+        <span>Serambi</span>
+      </a>
+      <a href="#semua" class="mobile-nav-link" data-nav="semua">
+        <span class="nav-icon" data-icon="file"></span>
+        <span>Dokumen</span>
+      </a>
+      <a href="#keuangan" class="mobile-nav-link" data-nav="keuangan">
+        <span class="nav-icon" data-icon="wallet"></span>
+        <span>Keuangan</span>
+      </a>
+      <a href="#catatan" class="mobile-nav-link" data-nav="catatan">
+        <span class="nav-icon" data-icon="heart"></span>
+        <span>Kenangan</span>
+      </a>
+      <button type="button" id="mobile-more-btn" class="mobile-nav-link mobile-nav-btn">
+        <span class="nav-icon" data-icon="menu"></span>
+        <span>Menu</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Lock Screen Gate -->
+  <section id="lock-screen" class="lock-screen" aria-label="Pintu terkunci PIN" hidden>
+    <div class="lock-card">
+      <div class="lock-emblem" id="lock-emblem-slot"></div>
+      <h1 class="lock-title">Pintu RUMAHKU Terkunci</h1>
+      <p class="lock-subtitle">Masukkan PIN 4 sampai 8 digit untuk memasuki rumah Anda.</p>
+      <form id="lock-form" novalidate>
+        <div class="field">
+          <label for="lock-pin-input">PIN Kunci Rumah</label>
+          <input
+            id="lock-pin-input"
+            type="password"
+            inputmode="numeric"
+            autocomplete="current-password"
+            maxlength="8"
+            placeholder="Masukkan PIN"
+            required
+          >
+        </div>
+        <p id="lock-error" class="form-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary btn-full">Buka Pintu Rumah</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Add / Edit Document Modal -->
+  <dialog id="doc-modal" class="modal-dialog" aria-labelledby="doc-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="doc-modal-title">Simpan Dokumen ke Rumah</h2>
+        <button type="button" class="icon-btn" id="doc-modal-close" aria-label="Tutup jendela simpan dokumen"></button>
+      </div>
+      <form id="doc-form" class="modal-body" novalidate>
+        <input type="hidden" id="doc-id">
+        <div id="doc-form-error" class="form-error-banner" role="alert" hidden></div>
+
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="doc-title">Nama Dokumen / Barang <span class="req">*</span></label>
+            <input type="text" id="doc-title" placeholder="Contoh: Paspor RI, STNK Motor, Akta Lahir" required>
+          </div>
+          <div class="field">
+            <label for="doc-room">Simpan di Ruangan <span class="req">*</span></label>
+            <select id="doc-room" required></select>
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="field">
+            <label for="doc-owner">Milik Anggota Keluarga</label>
+            <select id="doc-owner"></select>
+          </div>
+          <div class="field">
+            <label for="doc-type">Kategori</label>
+            <select id="doc-type">
+              <option value="Identitas">Identitas</option>
+              <option value="Keuangan & Pajak">Keuangan &amp; Pajak</option>
+              <option value="Properti & Kendaraan">Properti &amp; Kendaraan</option>
+              <option value="Kesehatan">Kesehatan</option>
+              <option value="Pendidikan & Kerja">Pendidikan &amp; Kerja</option>
+              <option value="Kontrak & Legal">Kontrak &amp; Legal</option>
+              <option value="Arsip Umum">Arsip Umum</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="doc-number">Nomor Dokumen (Opsional)</label>
+            <input type="text" id="doc-number" placeholder="NIK / No. Paspor / Polis">
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="doc-issued">Tanggal Terbit</label>
+            <input type="date" id="doc-issued">
+          </div>
+          <div class="field">
+            <label for="doc-expiry">Masa Berlaku Sampai</label>
+            <input type="date" id="doc-expiry">
+          </div>
+        </div>
+
+        <fieldset class="storage-fieldset">
+          <legend>Sumber Berkas, Pindai Kamera &amp; Google Drive</legend>
+          <div class="storage-tabs" role="radiogroup" aria-label="Metode simpan berkas">
+            <label class="radio-card">
+              <input type="radio" name="storageMode" value="local" checked>
+              <span>Simpan File di Perangkat</span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="storageMode" value="drive_link">
+              <span>Tautkan Link Google Drive</span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="storageMode" value="drive_upload">
+              <span>Unggah ke Google Drive</span>
+            </label>
+          </div>
+
+          <div id="storage-file-group" class="storage-subpanel">
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+              <label for="doc-file">Pilih File (PDF, JPG, PNG, WebP, DOCX)</label>
+              <label class="btn btn-secondary btn-compact" for="doc-camera-file">
+                <span>Ambil Foto Kamera</span>
+              </label>
+              <input type="file" id="doc-camera-file" accept="image/*" capture="environment" class="sr-only">
+            </div>
+            <div id="file-dropzone" class="dropzone">
+              <input type="file" id="doc-file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx,application/pdf,image/*">
+              <p id="doc-file-label">Tarik berkas ke sini atau pilih dari perangkat Anda</p>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:12px;">
+              <label class="checkbox-label">
+                <input type="checkbox" id="doc-compress-img" checked>
+                <span>Kompres foto otomatis agar hemat penyimpanan</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="doc-encrypt-toggle">
+                <span>Enkripsi file dengan sandi (AES-GCM)</span>
+              </label>
+            </div>
+            <div class="field" id="doc-encrypt-pass-wrap" hidden>
+              <label for="doc-encrypt-pass">Kata Sandi Enkripsi Berkas (min. 4 karakter)</label>
+              <input type="password" id="doc-encrypt-pass" placeholder="Sandi khusus untuk membuka/mengunduh file ini">
+            </div>
+            <p class="field-hint" id="doc-upload-drive-hint" hidden>
+              File akan disimpan di perangkat untuk preview cepat dan otomatis diunggah ke folder RUMAHKU di Google Drive Anda.
+            </p>
+          </div>
+
+          <div id="storage-link-group" class="storage-subpanel" hidden>
+            <label for="doc-drive-url">Tautan Google Drive / Google Docs</label>
+            <input type="url" id="doc-drive-url" placeholder="https://drive.google.com/file/d/.../view">
+            <p class="field-hint" id="drive-link-preview-hint">Tempel link file atau folder Google Drive yang sudah ada.</p>
+          </div>
+        </fieldset>
+
+        <div id="doc-version-option-wrap" hidden>
+          <label class="checkbox-label">
+            <input type="checkbox" id="doc-save-version">
+            <span>Arsipkan versi sebelumnya ke Riwayat Versi dokumen ini</span>
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="doc-tags">Tag (pisahkan dengan koma)</label>
+            <input type="text" id="doc-tags" placeholder="penting, keluarga, 2026">
+          </div>
+          <div class="field field-checkbox-wrap">
+            <label class="checkbox-label">
+              <input type="checkbox" id="doc-pinned">
+              <span>Sematkan di rak teratas ruangan</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="doc-private">
+              <span>Tandai Khusus Pribadi (sembunyikan di mode keluarga)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="doc-notes">Catatan Pribadi</label>
+          <textarea id="doc-notes" rows="3" placeholder="Lokasi fisik dokumen asli (mis. map biru lemari kamar), syarat perpanjangan, dll."></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="doc-modal-cancel">Batal</button>
+          <button type="submit" class="btn btn-primary" id="doc-modal-submit">Simpan ke Ruangan</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Document Inspector Modal -->
+  <dialog id="inspector-modal" class="modal-dialog modal-wide" aria-labelledby="inspector-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <div class="inspector-head-title">
+          <span class="badge-room" id="inspector-room-badge">Ruangan</span>
+          <h2 id="inspector-title">Detail Dokumen</h2>
+        </div>
+        <button type="button" class="icon-btn" id="inspector-close" aria-label="Tutup detail dokumen"></button>
+      </div>
+      <div id="inspector-body" class="modal-body inspector-layout"></div>
+    </div>
+  </dialog>
+
+  <!-- Add / Edit Room Modal -->
+  <dialog id="room-modal" class="modal-dialog modal-narrow" aria-labelledby="room-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="room-modal-title">Buat Ruangan Baru di Rumah</h2>
+        <button type="button" class="icon-btn" id="room-modal-close" aria-label="Tutup jendela buat ruangan"></button>
+      </div>
+      <form id="room-form" class="modal-body" novalidate>
+        <input type="hidden" id="room-id">
+        <div class="field">
+          <label for="room-name">Nama Ruangan <span class="req">*</span></label>
+          <input type="text" id="room-name" placeholder="Contoh: Ruang Kerja Studio, Brankas Keluarga" required>
+        </div>
+        <div class="field">
+          <label for="room-subtitle">Isi / Deskripsi Singkat</label>
+          <input type="text" id="room-subtitle" placeholder="Contoh: Kontrak proyek, invoice & NPWP usaha">
+        </div>
+        <div class="field">
+          <label for="room-icon">Ikon Arsitektur</label>
+          <select id="room-icon">
+            <option value="custom">Map Rak</option>
+            <option value="desk">Meja Kerja</option>
+            <option value="safe">Brankas</option>
+            <option value="property">Rumah &amp; Kunci</option>
+            <option value="medical">Kotak Medis</option>
+            <option value="shelf">Lemari Arsip</option>
+          </select>
+        </div>
+        <p id="room-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="room-modal-cancel">Batal</button>
+          <button type="submit" class="btn btn-primary" id="room-modal-submit">Tambah Ruangan</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Family Member Modal -->
+  <dialog id="family-modal" class="modal-dialog modal-narrow" aria-labelledby="family-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="family-modal-title">Profil Anggota Keluarga</h2>
+        <button type="button" class="icon-btn" data-close-dialog="family-modal" aria-label="Tutup profil keluarga"></button>
+      </div>
+      <form id="family-form" class="modal-body" novalidate>
+        <input type="hidden" id="family-id">
+        <div class="field">
+          <label for="family-name">Nama Panggilan / Lengkap <span class="req">*</span></label>
+          <input type="text" id="family-name" placeholder="Contoh: Ayah, Ibu, Raka" required>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="family-role">Peran di Rumah</label>
+            <input type="text" id="family-role" placeholder="Saya / Istri / Anak">
+          </div>
+          <div class="field">
+            <label for="family-blood">Golongan Darah</label>
+            <input type="text" id="family-blood" placeholder="A / B / AB / O">
+          </div>
+        </div>
+        <div class="field">
+          <label for="family-birthdate">Tanggal Lahir</label>
+          <input type="date" id="family-birthdate">
+        </div>
+        <div class="field">
+          <label for="family-emergency">Catatan Medis / Kontak Darurat</label>
+          <textarea id="family-emergency" rows="2" placeholder="Alergi obat, no. telepon darurat, sekolah/kantor"></textarea>
+        </div>
+        <p id="family-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="family-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Profil</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Bundle Modal -->
+  <dialog id="bundle-modal" class="modal-dialog" aria-labelledby="bundle-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="bundle-modal-title">Bundel Keperluan Dokumen</h2>
+        <button type="button" class="icon-btn" data-close-dialog="bundle-modal" aria-label="Tutup bundel keperluan"></button>
+      </div>
+      <form id="bundle-form" class="modal-body" novalidate>
+        <input type="hidden" id="bundle-id">
+        <div class="field">
+          <label for="bundle-title">Nama Keperluan / Skenario <span class="req">*</span></label>
+          <input type="text" id="bundle-title" placeholder="Contoh: Perpanjang Paspor Keluarga, Pendaftaran Sekolah Anak" required>
+        </div>
+        <div class="field">
+          <label for="bundle-desc">Keterangan Singkat</label>
+          <input type="text" id="bundle-desc" placeholder="Syarat berkas yang perlu disiapkan">
+        </div>
+        <div class="field">
+          <label>Tautkan Dokumen yang Sudah Ada di Rumah</label>
+          <div id="bundle-doc-picker" class="checklist-picker"></div>
+        </div>
+        <div class="field">
+          <label for="bundle-extra-items">Checklist Tambahan (1 item per baris)</label>
+          <textarea id="bundle-extra-items" rows="3" placeholder="Fotokopi KTP 2 lembar&#10;Materai 10.000&#10;Booking antrean online"></textarea>
+        </div>
+        <p id="bundle-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="bundle-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Bundel</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Finance Entry Modal -->
+  <dialog id="finance-modal" class="modal-dialog modal-narrow" aria-labelledby="finance-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="finance-modal-title">Catat Keuangan Rumah</h2>
+        <button type="button" class="icon-btn" data-close-dialog="finance-modal" aria-label="Tutup catat keuangan"></button>
+      </div>
+      <form id="finance-form" class="modal-body" novalidate>
+        <input type="hidden" id="finance-id">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="finance-type">Jenis Transaksi</label>
+            <select id="finance-type">
+              <option value="expense">Pengeluaran</option>
+              <option value="income">Pemasukan</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="finance-date">Tanggal <span class="req">*</span></label>
+            <input type="date" id="finance-date" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="finance-title">Keterangan <span class="req">*</span></label>
+          <input type="text" id="finance-title" placeholder="Contoh: Belanja bulanan, Gaji bulanan, Tagihan listrik" required>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="finance-amount">Nominal (Rp) <span class="req">*</span></label>
+            <input type="number" id="finance-amount" min="0" step="1000" placeholder="250000" required>
+          </div>
+          <div class="field">
+            <label for="finance-category">Kategori</label>
+            <select id="finance-category">
+              <option value="Dapur & Harian">Dapur &amp; Harian</option>
+              <option value="Tagihan Rumah">Tagihan Rumah</option>
+              <option value="Anak & Pendidikan">Anak &amp; Pendidikan</option>
+              <option value="Kesehatan">Kesehatan</option>
+              <option value="Transportasi">Transportasi</option>
+              <option value="Jalan-Jalan">Jalan-Jalan</option>
+              <option value="Tabungan & Goals">Tabungan &amp; Goals</option>
+              <option value="Gaji & Usaha">Gaji &amp; Usaha</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="finance-member">Kantong / Pemilik Kas</label>
+          <select id="finance-member"></select>
+        </div>
+        <p id="finance-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="finance-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Catatan</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Transfer Between Pockets Modal -->
+  <dialog id="transfer-modal" class="modal-dialog modal-narrow" aria-labelledby="transfer-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="transfer-modal-title">Transfer Antar Kantong</h2>
+        <button type="button" class="icon-btn" data-close-dialog="transfer-modal" aria-label="Tutup transfer antar kantong"></button>
+      </div>
+      <form id="transfer-form" class="modal-body" novalidate>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="transfer-from">Dari Kantong</label>
+            <select id="transfer-from"></select>
+          </div>
+          <div class="field">
+            <label for="transfer-to">Ke Kantong</label>
+            <select id="transfer-to"></select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="transfer-amount">Nominal (Rp) <span class="req">*</span></label>
+            <input type="number" id="transfer-amount" min="1" step="1000" placeholder="1000000" required>
+          </div>
+          <div class="field">
+            <label for="transfer-date">Tanggal <span class="req">*</span></label>
+            <input type="date" id="transfer-date" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="transfer-note">Keterangan (Opsional)</label>
+          <input type="text" id="transfer-note" placeholder="Contoh: Jatah belanja bulanan, Setor kas rumah">
+        </div>
+        <p id="transfer-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="transfer-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Catat Transfer</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Trip Planner Modal -->
+  <dialog id="trip-modal" class="modal-dialog" aria-labelledby="trip-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="trip-modal-title">Rencana Jalan-Jalan Keluarga</h2>
+        <button type="button" class="icon-btn" data-close-dialog="trip-modal" aria-label="Tutup rencana jalan-jalan"></button>
+      </div>
+      <form id="trip-form" class="modal-body" novalidate>
+        <input type="hidden" id="trip-id">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="trip-title">Tujuan / Nama Perjalanan <span class="req">*</span></label>
+            <input type="text" id="trip-title" placeholder="Contoh: Liburan Keluarga ke Bandung" required>
+          </div>
+          <div class="field">
+            <label for="trip-status">Status</label>
+            <select id="trip-status">
+              <option value="rencana">Rencana</option>
+              <option value="siap">Siap Berangkat</option>
+              <option value="selesai">Selesai</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div class="field">
+            <label for="trip-start">Tanggal Berangkat</label>
+            <input type="date" id="trip-start">
+          </div>
+          <div class="field">
+            <label for="trip-end">Tanggal Pulang</label>
+            <input type="date" id="trip-end">
+          </div>
+          <div class="field">
+            <label for="trip-budget">Anggaran (Rp)</label>
+            <input type="number" id="trip-budget" min="0" step="50000" placeholder="3500000">
+          </div>
+        </div>
+        <div class="field">
+          <label for="trip-packing">Barang Bawaan &amp; Persiapan (1 item per baris)</label>
+          <textarea id="trip-packing" rows="3" placeholder="KTP &amp; Kartu BPJS&#10;Baju ganti anak&#10;Obat-obatan pribadi"></textarea>
+        </div>
+        <div class="field">
+          <label for="trip-notes">Itinerary &amp; Catatan Penginapan</label>
+          <textarea id="trip-notes" rows="3" placeholder="Jadwal kereta/pesawat, nama hotel, tempat makan keluarga..."></textarea>
+        </div>
+        <p id="trip-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="trip-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Rencana</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Family Goal Modal -->
+  <dialog id="goal-modal" class="modal-dialog modal-narrow" aria-labelledby="goal-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="goal-modal-title">Goal &amp; Target Rumah</h2>
+        <button type="button" class="icon-btn" data-close-dialog="goal-modal" aria-label="Tutup goal rumah"></button>
+      </div>
+      <form id="goal-form" class="modal-body" novalidate>
+        <input type="hidden" id="goal-id">
+        <div class="field">
+          <label for="goal-title">Nama Target / Goal <span class="req">*</span></label>
+          <input type="text" id="goal-title" placeholder="Contoh: Dana Pendidikan Anak, Renovasi Dapur" required>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="goal-target">Target (Rp atau angka) <span class="req">*</span></label>
+            <input type="number" id="goal-target" min="1" placeholder="10000000" required>
+          </div>
+          <div class="field">
+            <label for="goal-current">Terkumpul Saat Ini</label>
+            <input type="number" id="goal-current" min="0" placeholder="2500000">
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="goal-unit">Satuan Target</label>
+            <select id="goal-unit">
+              <option value="idr">Rupiah (Rp)</option>
+              <option value="percent">Persen (%)</option>
+              <option value="step">Langkah / Kali</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="goal-deadline">Tenggat Waktu</label>
+            <input type="date" id="goal-deadline">
+          </div>
+        </div>
+        <div class="field">
+          <label for="goal-member">Penanggung Jawab</label>
+          <select id="goal-member"></select>
+        </div>
+        <div class="field">
+          <label for="goal-notes">Langkah &amp; Catatan</label>
+          <textarea id="goal-notes" rows="2" placeholder="Sisihkan rutin setiap awal bulan..."></textarea>
+        </div>
+        <p id="goal-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="goal-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Goal</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Note Modal -->
+  <dialog id="note-modal" class="modal-dialog modal-narrow" aria-labelledby="note-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="note-modal-title">Catatan Rumah</h2>
+        <button type="button" class="icon-btn" data-close-dialog="note-modal" aria-label="Tutup catatan rumah"></button>
+      </div>
+      <form id="note-form" class="modal-body" novalidate>
+        <input type="hidden" id="note-id">
+        <div class="field">
+          <label for="note-title">Judul Catatan <span class="req">*</span></label>
+          <input type="text" id="note-title" placeholder="Contoh: Ukuran Sepatu Anak, Resep Soto, Wi-Fi Rumah" required>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="note-category">Kategori</label>
+            <input type="text" id="note-category" placeholder="Harian, Belanja, Rumah, Anak">
+          </div>
+          <div class="field">
+            <label for="note-member">Anggota Terkait</label>
+            <select id="note-member"></select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="note-body">Isi Catatan <span class="req">*</span></label>
+          <textarea id="note-body" rows="5" placeholder="Tulis catatan apapun untuk pegangan keluarga..." required></textarea>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;">
+          <label class="checkbox-label">
+            <input type="checkbox" id="note-pinned">
+            <span>Sematkan di atas daftar catatan</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="note-private">
+            <span>Khusus Pribadi</span>
+          </label>
+        </div>
+        <p id="note-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="note-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Catatan</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Core Memory Modal -->
+  <dialog id="memory-modal" class="modal-dialog" aria-labelledby="memory-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="memory-modal-title">Simpan Core Memory Keluarga</h2>
+        <button type="button" class="icon-btn" data-close-dialog="memory-modal" aria-label="Tutup core memory"></button>
+      </div>
+      <form id="memory-form" class="modal-body" novalidate>
+        <input type="hidden" id="memory-id">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="memory-title">Judul Momen <span class="req">*</span></label>
+            <input type="text" id="memory-title" placeholder="Contoh: Hari Pertama Sekolah, Ulang Tahun di Pantai" required>
+          </div>
+          <div class="field">
+            <label for="memory-date">Tanggal Momen <span class="req">*</span></label>
+            <input type="date" id="memory-date" required>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="memory-location">Tempat / Lokasi</label>
+            <input type="text" id="memory-location" placeholder="Rumah, Yogyakarta, Taman Kota">
+          </div>
+          <div class="field">
+            <label for="memory-member">Siapa Saja di Momen Ini</label>
+            <select id="memory-member"></select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="memory-photo">Foto Momen (Otomatis dikompres di perangkat)</label>
+          <input type="file" id="memory-photo" accept="image/*">
+          <label class="checkbox-label">
+            <input type="checkbox" id="memory-upload-drive">
+            <span>Unggah foto ini ke Google Drive juga (jika akun terhubung)</span>
+          </label>
+          <p class="field-hint" id="memory-photo-hint">Opsional. Anda juga bisa menempelkan tautan album Google Drive/Photos di bawah.</p>
+        </div>
+        <div class="field">
+          <label for="memory-drive-url">Tautan Google Drive / Album Foto (Opsional)</label>
+          <input type="url" id="memory-drive-url" placeholder="https://drive.google.com/...">
+        </div>
+        <div class="field">
+          <label for="memory-story">Cerita Kenangan <span class="req">*</span></label>
+          <textarea id="memory-story" rows="4" placeholder="Ceritakan apa yang terjadi dan kenapa momen ini berharga untuk diingat..." required></textarea>
+        </div>
+        <p id="memory-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="memory-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Kenangan</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Recurring Bill Modal -->
+  <dialog id="bill-modal" class="modal-dialog modal-narrow" aria-labelledby="bill-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="bill-modal-title">Tagihan Rutin &amp; Servis Rumah</h2>
+        <button type="button" class="icon-btn" data-close-dialog="bill-modal" aria-label="Tutup tagihan rutin"></button>
+      </div>
+      <form id="bill-form" class="modal-body" novalidate>
+        <input type="hidden" id="bill-id">
+        <div class="field">
+          <label for="bill-title">Nama Tagihan / Servis <span class="req">*</span></label>
+          <input type="text" id="bill-title" placeholder="Contoh: Listrik PLN, Wi-Fi Rumah, SPP Anak, Servis AC" required>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="bill-amount">Perkiraan Nominal (Rp) <span class="req">*</span></label>
+            <input type="number" id="bill-amount" min="1" step="1000" placeholder="350000" required>
+          </div>
+          <div class="field">
+            <label for="bill-frequency">Jadwal</label>
+            <select id="bill-frequency">
+              <option value="monthly">Bulanan</option>
+              <option value="yearly">Tahunan</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="bill-due-day">Tanggal Jatuh Tempo (1-31)</label>
+            <input type="number" id="bill-due-day" min="1" max="31" placeholder="20">
+          </div>
+          <div class="field">
+            <label for="bill-category">Kategori Keuangan</label>
+            <select id="bill-category">
+              <option value="Tagihan Rumah">Tagihan Rumah</option>
+              <option value="Anak & Pendidikan">Anak &amp; Pendidikan</option>
+              <option value="Dapur & Harian">Dapur &amp; Harian</option>
+              <option value="Kesehatan">Kesehatan</option>
+              <option value="Transportasi">Transportasi</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+          </div>
+        </div>
+        <label class="checkbox-label">
+          <input type="checkbox" id="bill-auto-log" checked>
+          <span>Otomatis catat ke Keuangan Rumah saat ditandai lunas</span>
+        </label>
+        <p id="bill-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="bill-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Tagihan</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Meal & Calorie Log Modal -->
+  <dialog id="meal-modal" class="modal-dialog modal-narrow" aria-labelledby="meal-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="meal-modal-title">Catat Makan &amp; Kalori</h2>
+        <button type="button" class="icon-btn" data-close-dialog="meal-modal" aria-label="Tutup catatan makan"></button>
+      </div>
+      <form id="meal-form" class="modal-body" novalidate>
+        <input type="hidden" id="meal-id">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="meal-member">Anggota Keluarga</label>
+            <select id="meal-member"></select>
+          </div>
+          <div class="field">
+            <label for="meal-slot">Waktu Makan</label>
+            <select id="meal-slot">
+              <option value="Sarapan">Sarapan</option>
+              <option value="Makan Siang">Makan Siang</option>
+              <option value="Camilan">Camilan</option>
+              <option value="Makan Malam">Makan Malam</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="meal-date">Tanggal</label>
+            <input type="date" id="meal-date" required>
+          </div>
+          <div class="field">
+            <label for="meal-time">Jam</label>
+            <input type="time" id="meal-time">
+          </div>
+        </div>
+        <div class="field">
+          <label for="meal-menu">Menu yang Dimakan <span class="req">*</span></label>
+          <input type="text" id="meal-menu" placeholder="Contoh: Nasi tim ayam, sayur bayam, pisang, atau kopi susu" required>
+          <p class="field-hint">Pemicu GERD (pedas, sambal, kopi, asam, gorengan, santan) akan terdeteksi otomatis.</p>
+        </div>
+        <div class="field">
+          <label for="meal-calories">Perkiraan Kalori (kkal, opsional)</label>
+          <input type="number" id="meal-calories" min="0" step="10" placeholder="Kosongkan untuk estimasi otomatis">
+        </div>
+        <p id="meal-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="meal-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Makan</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Family Health Log Modal -->
+  <dialog id="health-modal" class="modal-dialog modal-narrow" aria-labelledby="health-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="health-modal-title">Catat Kondisi Kesehatan</h2>
+        <button type="button" class="icon-btn" data-close-dialog="health-modal" aria-label="Tutup catatan kesehatan"></button>
+      </div>
+      <form id="health-form" class="modal-body" novalidate>
+        <input type="hidden" id="health-id">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="health-member">Anggota Keluarga</label>
+            <select id="health-member"></select>
+          </div>
+          <div class="field">
+            <label for="health-date">Tanggal</label>
+            <input type="date" id="health-date" required>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="health-kind">Kategori</label>
+            <select id="health-kind">
+              <option value="sakit">Sakit / Keluhan</option>
+              <option value="gerd">GERD / Asam Lambung</option>
+              <option value="kontrol">Kontrol Dokter / Imunisasi</option>
+              <option value="obat">Konsumsi Obat / Vitamin</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="health-severity">Tingkat</label>
+            <select id="health-severity">
+              <option value="ringan">Ringan</option>
+              <option value="sedang">Sedang</option>
+              <option value="perlu_dokter">Perlu Dokter</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="health-title">Keluhan / Catatan Kesehatan <span class="req">*</span></label>
+          <input type="text" id="health-title" placeholder="Contoh: Asam lambung naik, Anak demam 38C, Kontrol imunisasi" required>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="health-status">Status</label>
+            <select id="health-status">
+              <option value="pemulihan">Sedang Pemulihan</option>
+              <option value="sembuh">Sudah Sembuh / Selesai</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="health-medicine">Obat / Tindakan (opsional)</label>
+            <input type="text" id="health-medicine" placeholder="Antasida, Paracetamol, istirahat">
+          </div>
+        </div>
+        <p id="health-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="health-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Kesehatan</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Vehicle & Home Maintenance Schedule Modal -->
+  <dialog id="maintenance-modal" class="modal-dialog modal-narrow" aria-labelledby="maintenance-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="maintenance-modal-title">Jadwal Perawatan Kendaraan &amp; Rumah</h2>
+        <button type="button" class="icon-btn" data-close-dialog="maintenance-modal" aria-label="Tutup jadwal perawatan"></button>
+      </div>
+      <form id="maintenance-form" class="modal-body" novalidate>
+        <input type="hidden" id="mnt-id">
+        <div class="field">
+          <label for="mnt-title">Nama Perawatan <span class="req">*</span></label>
+          <input type="text" id="mnt-title" placeholder="Contoh: Servis Motor, Servis Mobil 5k km, Pajak Mobil, Servis AC" required>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="mnt-asset-type">Jenis Aset</label>
+            <select id="mnt-asset-type">
+              <option value="motor">Motor</option>
+              <option value="mobil">Mobil</option>
+              <option value="rumah">Rumah &amp; AC</option>
+              <option value="lainnya">Lainnya</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="mnt-schedule-type">Pola Jadwal</label>
+            <select id="mnt-schedule-type">
+              <option value="interval_months">Rutin per Bulan</option>
+              <option value="interval_km">Rutin per Kilometer (KM)</option>
+              <option value="annual_month">Tahunan di Bulan Tertentu</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="mnt-interval-months">Interval Bulan (opsional)</label>
+            <input type="number" id="mnt-interval-months" min="0" max="60" placeholder="Mis. 2 untuk motor, 3 untuk AC">
+          </div>
+          <div class="field">
+            <label for="mnt-interval-km">Interval KM (opsional)</label>
+            <input type="number" id="mnt-interval-km" min="0" step="500" placeholder="Mis. 5000 untuk mobil, 2000 motor">
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="mnt-annual-month">Bulan Jatuh Tempo Tahunan (1-12)</label>
+            <input type="number" id="mnt-annual-month" min="0" max="12" placeholder="Mis. 2 (Feb) atau 3 (Mar)">
+          </div>
+          <div class="field">
+            <label for="mnt-last-date">Terakhir Dikerjakan</label>
+            <input type="date" id="mnt-last-date">
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="mnt-last-km">Odometer Terakhir (KM)</label>
+            <input type="number" id="mnt-last-km" min="0" step="100" placeholder="Mis. 15000">
+          </div>
+          <div class="field">
+            <label for="mnt-last-cost">Biaya Terakhir (Rp, opsional)</label>
+            <input type="number" id="mnt-last-cost" min="0" step="5000" placeholder="Mis. 150000">
+          </div>
+        </div>
+        <div class="field">
+          <label for="mnt-notes">Catatan Pekerjaan / Bengkel</label>
+          <textarea id="mnt-notes" rows="2" placeholder="Contoh: Ganti oli mesin, cek rem, ganti filter udara"></textarea>
+        </div>
+        <p id="mnt-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="maintenance-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Jadwal</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Quick Log Service Done Modal -->
+  <dialog id="maintenance-done-modal" class="modal-dialog modal-narrow" aria-labelledby="mnt-done-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="mnt-done-modal-title">Catat Servis / Perawatan Selesai</h2>
+        <button type="button" class="icon-btn" data-close-dialog="maintenance-done-modal" aria-label="Tutup catat selesai"></button>
+      </div>
+      <form id="maintenance-done-form" class="modal-body" novalidate>
+        <input type="hidden" id="mnt-done-id">
+        <p id="mnt-done-item-label" style="font-weight:600;"></p>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="mnt-done-date">Tanggal Dikerjakan <span class="req">*</span></label>
+            <input type="date" id="mnt-done-date" required>
+          </div>
+          <div class="field">
+            <label for="mnt-done-km">Odometer Saat Ini (KM)</label>
+            <input type="number" id="mnt-done-km" min="0" step="100" placeholder="Opsional untuk kendaraan">
+          </div>
+        </div>
+        <div class="field">
+          <label for="mnt-done-cost">Biaya (Rp, opsional)</label>
+          <input type="number" id="mnt-done-cost" min="0" step="5000" placeholder="Mis. 180000">
+        </div>
+        <div class="field">
+          <label for="mnt-done-note">Apa yang Dikerjakan?</label>
+          <textarea id="mnt-done-note" rows="2" placeholder="Contoh: Ganti oli, bersihkan CVT, ganti busi"></textarea>
+        </div>
+        <label class="checkbox-label">
+          <input type="checkbox" id="mnt-done-log-finance" checked>
+          <span>Otomatis catat biayanya ke Keuangan Rumah (jika nominal diisi)</span>
+        </label>
+        <p id="mnt-done-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="maintenance-done-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Tandai Selesai &amp; Jadwalkan Ulang</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Unified Global Search Modal (Ctrl+K) -->
+  <dialog id="global-search-modal" class="modal-dialog" aria-labelledby="global-search-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="global-search-title">Cari di Seluruh RUMAHKU</h2>
+        <button type="button" class="icon-btn" data-close-dialog="global-search-modal" aria-label="Tutup pencarian terpadu"></button>
+      </div>
+      <div class="modal-body">
+        <div class="search-input-wrap">
+          <span class="search-icon" data-icon="search"></span>
+          <label for="global-search-input" class="sr-only">Ketik kata kunci pencarian rumah</label>
+          <input id="global-search-input" type="search" placeholder="Cari dokumen, catatan, kenangan, keuangan, tagihan, trip, atau goal...">
+        </div>
+        <div id="global-search-results" class="search-result-list"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <div id="assertive-announcer" class="sr-only" role="alert" aria-live="assertive"></div>
+
+  <script type="module" src="./js/app.js?v=16"></script>
+</body>
+</html>

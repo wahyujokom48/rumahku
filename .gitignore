@@ -1,0 +1,12 @@
+# Backup & private data files (never commit to GitHub)
+rumahku-backup*.json
+*.backup.json
+.env
+.env.*
+
+# Python & OS artifacts
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+desktop.ini

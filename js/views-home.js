@@ -1300,6 +1300,11 @@ export function renderPengaturanView(state) {
                 ? `<button type="button" class="btn btn-danger" id="btn-remove-pin">Nonaktifkan PIN</button>`
                 : ''
             }
+            ${
+              !['localhost', '127.0.0.1'].includes(window.location.hostname)
+                ? `<a href="/__auth/logout" class="btn btn-ghost">Keluar Sesi Web</a>`
+                : ''
+            }
           </div>
         </form>
       </section>

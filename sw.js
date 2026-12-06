@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rumahku-shell-v18';
+const CACHE_NAME = 'rumahku-shell-v19';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
@@ -46,8 +46,12 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) {
-    // Do not intercept Google Identity, Google Drive API, or external font requests.
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/__auth/') ||
+    url.pathname.startsWith('/api/')
+  ) {
+    // Do not intercept external requests, auth endpoints, or API calls.
     return;
   }
 
@@ -61,7 +65,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(request)
       .then((response) => {
-        if (response && response.status === 200) {
+        if (response && response.status === 200 && response.headers.get('X-Robots-Tag') !== 'noindex, nofollow') {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
         }

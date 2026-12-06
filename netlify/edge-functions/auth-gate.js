@@ -385,5 +385,5 @@ export default async (request, context) => {
 
 export const config = {
   path: '/*',
-  excludedPath: ['/icons/*', '/manifest.webmanifest']
+  excludedPath: ['/icons/*', '/manifest.webmanifest', '/api/telegram-webhook']
 };

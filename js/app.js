@@ -139,6 +139,7 @@ const state = {
     tgWifeUserId: '',
     telegramLastUpdateId: 0,
     tgAutoPoll: false,
+    tgWebhookEnabled: false,
     tgAutoDrive: true,
     tgAutoSheet: true,
     remMealEnabled: true,
@@ -2235,19 +2236,89 @@ async function performSmartMergeWithDrive() {
   }
 }
 
+function buildWebhookSnapshotPayload() {
+  return {
+    familyMembers: state.familyMembers || [],
+    rooms: state.rooms || [],
+    finances: state.finances || [],
+    bills: state.bills || [],
+    goals: state.goals || [],
+    meals: state.meals || [],
+    healthLogs: state.healthLogs || [],
+    maintenance: state.maintenance || [],
+    workouts: state.workouts || [],
+    documents: state.documents || [],
+    notes: state.notes || []
+  };
+}
+
+async function syncWebhookSnapshotQuietly() {
+  if (!state.settings.tgWebhookEnabled) return;
+  try {
+    await fetch('/api/telegram-inbox', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'sync_snapshot',
+        snapshot: buildWebhookSnapshotPayload()
+      })
+    });
+  } catch {
+    // Ignore when running offline or on local server.py without Netlify Functions.
+  }
+}
+
 async function handlePullTelegram(silent = false) {
   if (state.isPullingTelegram) return;
   const token = state.settings.telegramBotToken;
-  if (!token) {
-    if (!silent) showToast('Isi Telegram Bot Token di menu Integrasi & PIN terlebih dahulu.');
-    return;
-  }
 
   state.isPullingTelegram = true;
   try {
-    const updates = await fetchTelegramUpdatesRaw(token, state.settings.telegramLastUpdateId || 0);
+    let updates = [];
+    let fromWebhookInbox = false;
+    let webhookAckIds = [];
+
+    try {
+      const inboxRes = await fetch('/api/telegram-inbox', { cache: 'no-store' });
+      if (inboxRes.ok) {
+        const inboxData = await inboxRes.json().catch(() => null);
+        if (inboxData?.ok && inboxData.webhookActive) {
+          fromWebhookInbox = true;
+          if (!state.settings.tgWebhookEnabled) {
+            state.settings.tgWebhookEnabled = true;
+            await saveSetting('tgWebhookEnabled', true);
+          }
+          const entries = Array.isArray(inboxData.entries) ? inboxData.entries : [];
+          updates = entries.map((e) => e.update).filter(Boolean);
+          webhookAckIds = entries.map((e) => e.update_id).filter((id) => Number.isFinite(Number(id)));
+        }
+      }
+    } catch {
+      // Fall through to direct Telegram polling when running locally or offline.
+    }
+
+    if (!fromWebhookInbox) {
+      if (silent && !state.settings.tgAutoPoll) {
+        return;
+      }
+      if (!token) {
+        if (!silent) showToast('Isi Telegram Bot Token di menu Integrasi & PIN terlebih dahulu.');
+        return;
+      }
+      updates = await fetchTelegramUpdatesRaw(token, state.settings.telegramLastUpdateId || 0);
+    }
+
     if (updates.length === 0) {
-      if (!silent) showToast('Tidak ada pesan baru dari Telegram.');
+      if (fromWebhookInbox) {
+        await syncWebhookSnapshotQuietly();
+      }
+      if (!silent) {
+        showToast(
+          fromWebhookInbox
+            ? 'Webhook 24/7 aktif. Tidak ada antrean pesan baru untuk disinkronkan.'
+            : 'Tidak ada pesan baru dari Telegram.'
+        );
+      }
       return;
     }
 
@@ -2288,7 +2359,8 @@ async function handlePullTelegram(silent = false) {
 
       const replyChatId = intent.chatId || allowedChatIdRaw.split(',')[0]?.trim() || '';
       const replySafe = async (txt) => {
-        if (!replyChatId) return;
+        if (fromWebhookInbox) return;
+        if (!replyChatId || !token) return;
         try {
           await sendTelegramMessage(token, replyChatId, txt);
           repliedCount += 1;
@@ -2928,6 +3000,22 @@ async function handlePullTelegram(silent = false) {
       await saveSetting('telegramLastUpdateId', maxUpdateId);
     }
 
+    if (fromWebhookInbox && webhookAckIds.length > 0) {
+      try {
+        await fetch('/api/telegram-inbox', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'ack', updateIds: webhookAckIds })
+        });
+      } catch {
+        // Ignore transient ack failure; next pull will retry safely.
+      }
+    }
+
+    if (fromWebhookInbox) {
+      await syncWebhookSnapshotQuietly();
+    }
+
     if (financeTouched && isGoogleReady && state.settings.tgAutoSheet !== false) {
       try {
         const sheetRes = await syncFinancesToGoogleSheet(
@@ -3025,7 +3113,10 @@ function syncTelegramTimer() {
     clearInterval(state.tgPollTimerId);
     state.tgPollTimerId = null;
   }
-  if (state.settings.tgAutoPoll && state.settings.telegramBotToken && !state.isLocked) {
+  const shouldAutoCheck =
+    !state.isLocked &&
+    ((state.settings.tgAutoPoll && state.settings.telegramBotToken) || state.settings.tgWebhookEnabled);
+  if (shouldAutoCheck) {
     state.tgPollTimerId = setInterval(() => {
       if (!document.hidden && !state.isLocked) {
         handlePullTelegram(true).catch(() => {});
@@ -4949,6 +5040,109 @@ function bindGlobalEvents() {
       return;
     }
 
+    if (target.id === 'btn-enable-tg-webhook') {
+      const token = document.getElementById('setting-tg-token')?.value.trim() || state.settings.telegramBotToken;
+      const chatId = document.getElementById('setting-tg-chat-id')?.value.trim() || state.settings.telegramChatId;
+      const husbandId = document.getElementById('setting-tg-husband-id')?.value.trim() || state.settings.tgHusbandUserId;
+      const wifeId = document.getElementById('setting-tg-wife-id')?.value.trim() || state.settings.tgWifeUserId;
+      if (!token) {
+        showToast('Isi Telegram Bot Token terlebih dahulu sebelum mengaktifkan Webhook 24/7.');
+        return;
+      }
+      target.disabled = true;
+      try {
+        state.settings.telegramBotToken = token;
+        state.settings.telegramChatId = chatId;
+        state.settings.tgHusbandUserId = husbandId;
+        state.settings.tgWifeUserId = wifeId;
+        await saveSetting('telegramBotToken', token);
+        await saveSetting('telegramChatId', chatId);
+        await saveSetting('tgHusbandUserId', husbandId);
+        await saveSetting('tgWifeUserId', wifeId);
+
+        const res = await fetch('/api/telegram-webhook-setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'enable',
+            botToken: token,
+            telegramChatId: chatId,
+            tgHusbandUserId: husbandId,
+            tgWifeUserId: wifeId,
+            snapshot: buildWebhookSnapshotPayload()
+          })
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.error || 'Gagal mengaktifkan Webhook 24/7.');
+        }
+        state.settings.tgWebhookEnabled = true;
+        await saveSetting('tgWebhookEnabled', true);
+        syncTelegramTimer();
+        await renderCurrentView();
+        showToast(`Webhook 24/7 aktif di ${data.webhookUrl}`);
+      } catch (err) {
+        showToast(err.message || 'Gagal mengaktifkan Webhook 24/7.');
+      } finally {
+        target.disabled = false;
+      }
+      return;
+    }
+
+    if (target.id === 'btn-disable-tg-webhook') {
+      const token = document.getElementById('setting-tg-token')?.value.trim() || state.settings.telegramBotToken;
+      target.disabled = true;
+      try {
+        const res = await fetch('/api/telegram-webhook-setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'disable', botToken: token })
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.error || 'Gagal menonaktifkan Webhook 24/7.');
+        }
+        state.settings.tgWebhookEnabled = false;
+        await saveSetting('tgWebhookEnabled', false);
+        syncTelegramTimer();
+        await renderCurrentView();
+        showToast(data.message || 'Webhook 24/7 dinonaktifkan.');
+      } catch (err) {
+        showToast(err.message || 'Gagal menonaktifkan Webhook 24/7.');
+      } finally {
+        target.disabled = false;
+      }
+      return;
+    }
+
+    if (target.id === 'btn-check-tg-webhook') {
+      target.disabled = true;
+      try {
+        const res = await fetch('/api/telegram-webhook-setup', { cache: 'no-store' });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.error || 'Endpoint webhook belum tersedia (pastikan sudah deploy ke Netlify).');
+        }
+        state.settings.tgWebhookEnabled = Boolean(data.enabled);
+        await saveSetting('tgWebhookEnabled', state.settings.tgWebhookEnabled);
+        syncTelegramTimer();
+        await renderCurrentView();
+        const errHint = data.telegramInfo?.lastErrorMessage
+          ? ` | Error terakhir: ${data.telegramInfo.lastErrorMessage}`
+          : '';
+        showToast(
+          data.enabled
+            ? `Webhook 24/7 AKTIF (${data.pendingInboxCount || 0} antrean menunggu sinkron)${errHint}`
+            : 'Webhook 24/7 belum aktif (saat ini mode polling).'
+        );
+      } catch (err) {
+        showToast(err.message || 'Gagal mengecek status webhook.');
+      } finally {
+        target.disabled = false;
+      }
+      return;
+    }
+
     if (target.id === 'btn-remove-pin') {
       const currentInput = document.getElementById('pin-current')?.value.trim() || '';
       const valid = await verifyPin(currentInput, state.settings.pinSalt, state.settings.pinHash);
@@ -5302,7 +5496,7 @@ async function bootstrapApp() {
     await renderCurrentView();
     syncTelegramTimer();
     syncReminderTimer();
-    if (state.settings.tgAutoPoll && state.settings.telegramBotToken && !state.isLocked) {
+    if (!state.isLocked) {
       handlePullTelegram(true).catch(() => {});
     }
     if (state.settings.telegramBotToken && !state.isLocked) {

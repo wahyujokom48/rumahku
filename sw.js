@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rumahku-shell-v19';
+const CACHE_NAME = 'rumahku-shell-v20';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',

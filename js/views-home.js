@@ -1248,6 +1248,19 @@ export function renderPengaturanView(state) {
             </div>
           </div>
 
+          <div class="field" style="grid-column:1 / -1;margin-top:8px;padding-top:12px;border-top:1px solid var(--border-subtle);gap:10px;">
+            <strong style="font-size:0.95rem;">Webhook 24/7 (Netlify)</strong>
+            <p class="field-hint" style="margin:0;">
+              Status: <strong>${state.settings.tgWebhookEnabled ? 'Aktif (Balas Otomatis 24/7)' : 'Nonaktif (Mode Polling)'}</strong>.
+              Saat Webhook 24/7 aktif di Netlify, bot langsung membalas chat kapan saja meski dashboard ditutup. Catatan yang masuk disimpan di antrean server lalu otomatis tersinkron saat dashboard dibuka.
+            </p>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button type="button" class="btn btn-primary" id="btn-enable-tg-webhook">Aktifkan Webhook 24/7</button>
+              <button type="button" class="btn btn-secondary" id="btn-check-tg-webhook">Cek Status Webhook</button>
+              <button type="button" class="btn btn-ghost" id="btn-disable-tg-webhook">Nonaktifkan Webhook</button>
+            </div>
+          </div>
+
           <div style="grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:10px;">
             <button type="submit" class="btn btn-primary">Simpan Telegram &amp; Pengingat</button>
             <button type="button" class="btn btn-secondary" id="btn-test-telegram">Uji Kirim Pesan Telegram</button>

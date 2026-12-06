@@ -2,6 +2,7 @@ import { getIcon } from './icons.js';
 import { maskDocumentNumber } from './crypto.js';
 import { analyzeDailyMeals, analyzeMonthlyHealth } from './health.js';
 import { computeMaintenanceStatus } from './maintenance.js';
+import { analyzeWorkouts } from './workout.js';
 import {
   escapeHtml,
   formatDateId,
@@ -255,6 +256,11 @@ export function renderBerandaView(state) {
   const todayIso = new Date().toISOString().slice(0, 10);
   const mealAnalysis = analyzeDailyMeals(state.meals || [], state.familyMembers, todayIso);
   const healthAnalysis = analyzeMonthlyHealth(state.healthLogs || [], state.familyMembers, currentMonth);
+  const workoutAnalysis = analyzeWorkouts(
+    (state.workouts || []).filter((w) => matchMember(w.memberId || 'all')),
+    state.familyMembers,
+    currentMonth
+  );
   const gerdPriorityAlert = mealAnalysis.anyMissedAlerts.find((r) => r.isGerdPriority) || mealAnalysis.anyMissedAlerts[0] || null;
 
   const urgentMaintenance = (state.maintenance || []).filter((item) => {
@@ -497,6 +503,21 @@ export function renderBerandaView(state) {
           <div class="room-door-footer">
             <span>${gerdPriorityAlert ? 'Ada pengingat makan' : 'Jadwal makan terpantau'}</span>
             <span>Buka pantauan</span>
+          </div>
+        </a>
+
+        <a href="#olahraga" class="room-door-card">
+          <div class="room-door-top">
+            <span class="room-door-icon">${getIcon('workout', 22)}</span>
+            <span class="room-door-count">${workoutAnalysis.totalSessions} sesi bulan ini</span>
+          </div>
+          <div>
+            <h3 class="room-door-title">Aktivitas Olahraga</h3>
+            <p class="room-door-desc">${workoutAnalysis.totalSessions > 0 ? `${workoutAnalysis.totalMinutes} menit${workoutAnalysis.totalDistanceKm > 0 ? ` · ${workoutAnalysis.totalDistanceKm} km` : ''} · ~${workoutAnalysis.totalCalories.toLocaleString('id-ID')} kkal` : 'Catat lari, gym, gowes &amp; foto olahraga ke Drive &amp; Sheet'}</p>
+          </div>
+          <div class="room-door-footer">
+            <span>Aktif 7 hari: ${workoutAnalysis.activeDaysLast7} hari</span>
+            <span>Buka olahraga</span>
           </div>
         </a>
 

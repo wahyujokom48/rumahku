@@ -76,7 +76,8 @@ import {
   renderGoalsView,
   renderCatatanKenanganView,
   renderKesehatanMakanView,
-  renderPerawatanView
+  renderPerawatanView,
+  renderOlahragaView
 } from './views-life.js';
 import {
   estimateIndonesianCalories,
@@ -97,6 +98,13 @@ import {
   buildMaintenanceSummaryText,
   syncMaintenanceToGoogleSheet
 } from './maintenance.js';
+import {
+  WORKOUT_TYPE_LABELS,
+  estimateWorkoutCalories,
+  analyzeWorkouts,
+  buildWorkoutSummaryText,
+  syncWorkoutsToGoogleSheet
+} from './workout.js';
 import { getIcon } from './icons.js';
 
 const state = {
@@ -115,6 +123,7 @@ const state = {
   meals: [],
   healthLogs: [],
   maintenance: [],
+  workouts: [],
   settings: {
     theme: 'light',
     privacyMaskDefault: true,
@@ -146,6 +155,7 @@ const state = {
   },
   isLocked: false,
   isPullingTelegram: false,
+  isSyncingDrive: false,
   tgPollTimerId: null,
   reminderTimerId: null,
   maskNumbers: true,
@@ -166,6 +176,9 @@ const state = {
   mealDate: new Date().toISOString().slice(0, 10),
   healthMonth: new Date().toISOString().slice(0, 7),
   maintenanceAssetFilter: 'all',
+  workoutMonth: new Date().toISOString().slice(0, 7),
+  workoutTypeFilter: 'all',
+  workoutMemberFilter: 'all',
   lifeMemberFilter: 'all',
   driveSession: {
     connected: false,
@@ -176,6 +189,7 @@ const state = {
   deferredInstallPrompt: null,
   activePreviewUrls: [],
   memoryPhotoUrls: {},
+  workoutPhotoUrls: {},
   docPreviewMap: {},
   pendingDocFile: null,
   lastFocusedElement: null,
@@ -453,6 +467,24 @@ function cacheDomReferences() {
   els.memoryStory = document.getElementById('memory-story');
   els.memoryFormError = document.getElementById('memory-form-error');
 
+  els.workoutModal = document.getElementById('workout-modal');
+  els.workoutForm = document.getElementById('workout-form');
+  els.workoutId = document.getElementById('workout-id');
+  els.workoutMember = document.getElementById('workout-member');
+  els.workoutType = document.getElementById('workout-type');
+  els.workoutTitle = document.getElementById('workout-title');
+  els.workoutDate = document.getElementById('workout-date');
+  els.workoutTime = document.getElementById('workout-time');
+  els.workoutDuration = document.getElementById('workout-duration');
+  els.workoutDistance = document.getElementById('workout-distance');
+  els.workoutCalories = document.getElementById('workout-calories');
+  els.workoutPhoto = document.getElementById('workout-photo');
+  els.workoutUploadDrive = document.getElementById('workout-upload-drive');
+  els.workoutPhotoHint = document.getElementById('workout-photo-hint');
+  els.workoutDriveUrl = document.getElementById('workout-drive-url');
+  els.workoutNotes = document.getElementById('workout-notes');
+  els.workoutFormError = document.getElementById('workout-form-error');
+
   els.globalSearchModal = document.getElementById('global-search-modal');
   els.globalSearchInput = document.getElementById('global-search-input');
   els.globalSearchResults = document.getElementById('global-search-results');
@@ -567,6 +599,7 @@ function parseHashRoute() {
     'keluarga',
     'keuangan',
     'kesehatan',
+    'olahraga',
     'perawatan',
     'jalan',
     'goals',
@@ -635,6 +668,7 @@ function renderSidebarNav() {
     keluarga: 'Keluarga & Mode Siaga',
     keuangan: 'Keuangan & Tagihan',
     kesehatan: 'Makan & Kesehatan',
+    olahraga: 'Aktivitas Olahraga',
     perawatan: 'Perawatan & Kendaraan',
     jalan: 'Rencana Jalan-Jalan',
     goals: 'Goals Keluarga',
@@ -702,6 +736,19 @@ async function hydrateMemoryPhotoUrls() {
   }
 }
 
+async function hydrateWorkoutPhotoUrls() {
+  Object.values(state.workoutPhotoUrls).forEach((url) => URL.revokeObjectURL(url));
+  state.workoutPhotoUrls = {};
+  for (const wrk of state.workouts) {
+    if (wrk.photoId) {
+      const entry = await getFileBlob(wrk.photoId);
+      if (entry?.blob) {
+        state.workoutPhotoUrls[wrk.id] = URL.createObjectURL(entry.blob);
+      }
+    }
+  }
+}
+
 async function renderCurrentView() {
   renderSidebarNav();
   if (state.route === 'beranda') {
@@ -722,6 +769,9 @@ async function renderCurrentView() {
     els.viewContainer.innerHTML = renderKeuanganView(state);
   } else if (state.route === 'kesehatan') {
     els.viewContainer.innerHTML = renderKesehatanMakanView(state);
+  } else if (state.route === 'olahraga') {
+    await hydrateWorkoutPhotoUrls();
+    els.viewContainer.innerHTML = renderOlahragaView(state, state.workoutPhotoUrls);
   } else if (state.route === 'perawatan') {
     els.viewContainer.innerHTML = renderPerawatanView(state);
   } else if (state.route === 'jalan') {
@@ -807,6 +857,21 @@ function renderGlobalSearchResults(query) {
         title: `${getMemberName(state, h.memberId)}: ${h.title}`,
         meta: `${formatDateId(h.date)} · ${h.status === 'sembuh' ? 'Sembuh' : 'Pemulihan'}`,
         hash: '#kesehatan'
+      });
+    }
+  }
+  for (const w of state.workouts || []) {
+    if (
+      [w.title, WORKOUT_TYPE_LABELS[w.workoutType] || '', w.notes, getMemberName(state, w.memberId)]
+        .join(' ')
+        .toLowerCase()
+        .includes(q)
+    ) {
+      hits.push({
+        kind: 'Olahraga',
+        title: `${getMemberName(state, w.memberId)}: ${w.title}`,
+        meta: `${formatDateId(w.date)} · ${w.durationMinutes || 0} mnt${Number(w.distanceKm || 0) > 0 ? ` · ${w.distanceKm} km` : ''}`,
+        hash: '#olahraga'
       });
     }
   }
@@ -1301,6 +1366,38 @@ function openMemoryModal(memory = null) {
   }
   els.memoryModal.showModal();
   els.memoryTitle.focus();
+}
+
+function openWorkoutModal(workout = null) {
+  state.lastFocusedElement = document.activeElement;
+  els.workoutForm.reset();
+  els.workoutFormError.hidden = true;
+  populateMemberSelect(els.workoutMember, workout?.memberId || 'all');
+  if (workout) {
+    els.workoutId.value = workout.id;
+    els.workoutType.value = workout.workoutType || 'lari';
+    els.workoutTitle.value = workout.title || '';
+    els.workoutDate.value = workout.date || '';
+    els.workoutTime.value = workout.time || '';
+    els.workoutDuration.value = workout.durationMinutes || 30;
+    els.workoutDistance.value = workout.distanceKm || '';
+    els.workoutCalories.value = workout.calories || '';
+    els.workoutDriveUrl.value = workout.driveUrl || '';
+    els.workoutNotes.value = workout.notes || '';
+    els.workoutPhotoHint.textContent = workout.photoId
+      ? 'Foto olahraga sudah tersimpan. Pilih gambar baru jika ingin menggantinya.'
+      : 'Opsional. Foto juga bisa dikirim langsung lewat Bot Telegram dengan caption jenis olahraga.';
+  } else {
+    els.workoutId.value = '';
+    els.workoutType.value = 'lari';
+    els.workoutDate.value = new Date().toISOString().slice(0, 10);
+    els.workoutTime.value = new Date().toTimeString().slice(0, 5);
+    els.workoutDuration.value = 30;
+    els.workoutPhotoHint.textContent =
+      'Opsional. Foto juga bisa dikirim langsung lewat Bot Telegram dengan caption seperti "olahraga lari 5km 30 menit".';
+  }
+  els.workoutModal.showModal();
+  els.workoutTitle.focus();
 }
 
 function clearPreviewUrls() {
@@ -1925,6 +2022,11 @@ async function handleDocFormSubmit(event) {
     state.documents = await getAllDocuments();
     closeDialog(els.docModal);
     await renderCurrentView();
+    if (isGoogleDriveReady() && (storageMode === 'drive_upload' || state.settings.autoSyncDrive)) {
+      performSmartMergeWithDrive()
+        .then(() => renderCurrentView())
+        .catch(() => {});
+    }
     showToast(
       storageMode === 'drive_upload'
         ? 'Dokumen tersimpan lokal dan diunggah ke Google Drive.'
@@ -2006,28 +2108,131 @@ async function seedDemoLayoutDocuments() {
   showToast('3 contoh tata letak ditambahkan.');
 }
 
-async function performSmartMergeWithDrive() {
-  const folderId = await ensureVaultFolder(
-    state.driveSession.accessToken,
-    state.settings.driveFolderName || 'RUMAHKU - Dokumen Pribadi'
-  );
-  state.settings.driveFolderId = folderId;
-  await saveSetting('driveFolderId', folderId);
+function isGoogleDriveReady() {
+  return Boolean(state.driveSession.connected && Date.now() < state.driveSession.expiresAt);
+}
 
-  const localCatalog = await exportVaultCatalog(false);
-  let merged = localCatalog;
-  try {
-    const remoteCatalog = await restoreCatalogFromDrive(state.driveSession.accessToken, folderId);
-    merged = smartMergeCatalogs(localCatalog, remoteCatalog);
-    await importVaultCatalog(merged);
-  } catch {
-    // No remote catalog yet: first upload will create it cleanly.
+async function uploadPendingLocalMediaToDrive(folderId) {
+  if (!isGoogleDriveReady()) return 0;
+  let uploadedCount = 0;
+
+  const docs = await getAllDocuments();
+  for (const doc of docs) {
+    if (!doc.hasLocalFile || doc.driveFileId || doc.driveUrl) continue;
+    try {
+      const entry = await getFileBlob(doc.id);
+      if (!entry?.blob) continue;
+      const uploadName = doc.isEncrypted
+        ? `${doc.fileName || doc.title}.rumahku.enc`
+        : entry.fileName || doc.fileName || doc.title;
+      const uploadMime = doc.isEncrypted
+        ? 'application/octet-stream'
+        : entry.mimeType || doc.fileMimeType || entry.blob.type || 'application/octet-stream';
+      const uploaded = await uploadFileToDrive(
+        state.driveSession.accessToken,
+        folderId,
+        entry.blob,
+        uploadName,
+        uploadMime
+      );
+      await saveDocument({
+        ...doc,
+        driveFileId: uploaded.id,
+        driveWebViewLink: uploaded.webViewLink,
+        driveUrl: uploaded.webViewLink,
+        storageMode: 'drive_upload',
+        updatedAt: new Date().toISOString()
+      });
+      uploadedCount += 1;
+    } catch {
+      // Keep local file intact if Drive upload fails for a single item.
+    }
   }
 
-  await syncCatalogToDrive(state.driveSession.accessToken, folderId, merged);
-  state.settings.lastDriveSyncAt = new Date().toISOString();
-  await saveSetting('lastDriveSyncAt', state.settings.lastDriveSyncAt);
-  await refreshAllCollections();
+  const memories = await getAllRecords('memories');
+  for (const mem of memories) {
+    if (!mem.photoId || mem.driveFileId || mem.driveUrl) continue;
+    try {
+      const entry = await getFileBlob(mem.photoId);
+      if (!entry?.blob) continue;
+      const uploaded = await uploadFileToDrive(
+        state.driveSession.accessToken,
+        folderId,
+        entry.blob,
+        entry.fileName || `memori-${mem.id}.jpg`,
+        entry.mimeType || entry.blob.type || 'image/jpeg'
+      );
+      await saveRecord('memories', {
+        ...mem,
+        driveFileId: uploaded.id,
+        driveUrl: uploaded.webViewLink,
+        updatedAt: new Date().toISOString()
+      });
+      uploadedCount += 1;
+    } catch {
+      // Keep local photo intact if Drive upload fails.
+    }
+  }
+
+  const workouts = await getAllRecords('workouts');
+  for (const wrk of workouts) {
+    if (!wrk.photoId || wrk.driveFileId || wrk.driveUrl) continue;
+    try {
+      const entry = await getFileBlob(wrk.photoId);
+      if (!entry?.blob) continue;
+      const uploaded = await uploadFileToDrive(
+        state.driveSession.accessToken,
+        folderId,
+        entry.blob,
+        entry.fileName || `olahraga-${wrk.id}.jpg`,
+        entry.mimeType || entry.blob.type || 'image/jpeg'
+      );
+      await saveRecord('workouts', {
+        ...wrk,
+        driveFileId: uploaded.id,
+        driveUrl: uploaded.webViewLink,
+        updatedAt: new Date().toISOString()
+      });
+      uploadedCount += 1;
+    } catch {
+      // Keep local photo intact if Drive upload fails.
+    }
+  }
+
+  return uploadedCount;
+}
+
+async function performSmartMergeWithDrive() {
+  if (state.isSyncingDrive) return;
+  state.isSyncingDrive = true;
+  try {
+    const folderId = await ensureVaultFolder(
+      state.driveSession.accessToken,
+      state.settings.driveFolderName || 'RUMAHKU - Dokumen Pribadi'
+    );
+    state.settings.driveFolderId = folderId;
+    await saveSetting('driveFolderId', folderId);
+
+    // Ensure local-only documents and photos are uploaded to Drive so other devices can view them.
+    await uploadPendingLocalMediaToDrive(folderId);
+
+    const localCatalog = await exportVaultCatalog(false);
+    let merged = localCatalog;
+    try {
+      const remoteCatalog = await restoreCatalogFromDrive(state.driveSession.accessToken, folderId);
+      merged = smartMergeCatalogs(localCatalog, remoteCatalog);
+      await importVaultCatalog(merged);
+    } catch {
+      // No remote catalog yet: first upload will create it cleanly.
+    }
+
+    await syncCatalogToDrive(state.driveSession.accessToken, folderId, merged);
+    state.settings.lastDriveSyncAt = new Date().toISOString();
+    await saveSetting('lastDriveSyncAt', state.settings.lastDriveSyncAt);
+    await refreshAllCollections();
+  } finally {
+    state.isSyncingDrive = false;
+  }
 }
 
 async function handlePullTelegram(silent = false) {
@@ -2062,6 +2267,7 @@ async function handlePullTelegram(silent = false) {
     let financeTouched = false;
     let healthOrMealTouched = false;
     let maintenanceTouched = false;
+    let workoutTouched = false;
     let repliedCount = 0;
 
     for (const upd of updates) {
@@ -2182,6 +2388,13 @@ async function handlePullTelegram(silent = false) {
 
       if (intent.kind === 'query_maintenance') {
         await replySafe(buildMaintenanceSummaryText(state.maintenance));
+        continue;
+      }
+
+      if (intent.kind === 'query_workouts') {
+        const monthStr = new Date().toISOString().slice(0, 7);
+        const analysis = analyzeWorkouts(state.workouts, state.familyMembers, monthStr);
+        await replySafe(buildWorkoutSummaryText(analysis));
         continue;
       }
 
@@ -2333,6 +2546,79 @@ async function handlePullTelegram(silent = false) {
           await replySafe(`Dokumen "${docRecord.title}" disimpan ke ruangan ${roomName}.${driveNote}`);
         } catch (err) {
           await replySafe(`Gagal memproses file Telegram: ${err.message}`);
+        }
+        continue;
+      }
+
+      if (intent.kind === 'upload_workout') {
+        try {
+          const downloaded = await downloadTelegramFile(token, intent.fileId, intent.fileName);
+          let fileObj = new File([downloaded.blob], downloaded.fileName, {
+            type: downloaded.mimeType || intent.mimeType
+          });
+          if (fileObj.type.startsWith('image/')) {
+            fileObj = await compressImageFile(fileObj, 1400, 0.8);
+          }
+          const wrkId = `wrk-${createId().slice(0, 8)}`;
+          const photoId = `photo-${wrkId}`;
+          await saveFileBlob(photoId, {
+            blob: fileObj,
+            fileName: fileObj.name,
+            mimeType: fileObj.type || 'image/jpeg',
+            size: fileObj.size
+          });
+
+          const c = intent.classification;
+          const w = c.workout || {};
+          const workoutDate = w.date || intent.dateIso;
+
+          let driveUrl = '';
+          let driveFileId = '';
+          if (isGoogleReady && state.settings.tgAutoDrive !== false) {
+            try {
+              const folderId = await ensureVaultFolder(
+                state.driveSession.accessToken,
+                state.settings.driveFolderName || 'RUMAHKU - Dokumen Pribadi'
+              );
+              const uploaded = await uploadFileToDrive(
+                state.driveSession.accessToken,
+                folderId,
+                fileObj,
+                `olahraga-${workoutDate}-${fileObj.name}`,
+                fileObj.type || 'image/jpeg'
+              );
+              driveFileId = uploaded.id;
+              driveUrl = uploaded.webViewLink;
+            } catch {}
+          }
+
+          const record = {
+            id: wrkId,
+            date: workoutDate,
+            time: intent.timeStr || new Date().toTimeString().slice(0, 5),
+            memberId: c.memberId || 'all',
+            workoutType: w.workoutType || 'lainnya',
+            title: w.title || 'Aktivitas Olahraga',
+            durationMinutes: Number(w.durationMinutes || 30),
+            distanceKm: Number(w.distanceKm || 0),
+            calories: Number(w.calories || estimateWorkoutCalories(w.workoutType || 'lainnya', w.durationMinutes || 30, w.distanceKm || 0)),
+            photoId,
+            driveFileId,
+            driveUrl,
+            notes: w.notes || '',
+            updatedAt: new Date().toISOString()
+          };
+          await saveRecord('workouts', record);
+          state.workouts = await getAllRecords('workouts');
+          importedCount += 1;
+          workoutTouched = true;
+          const memberName = getMemberName(state, record.memberId);
+          const distPart = record.distanceKm > 0 ? ` · ${record.distanceKm} km` : '';
+          await replySafe(
+            `Olahraga & foto tersimpan: ${memberName} - ${record.title} (${record.durationMinutes} mnt${distPart}, ~${record.calories} kkal)${driveUrl ? `\nFoto di Google Drive: ${driveUrl}` : '.'}`
+          );
+        } catch (err) {
+          await replySafe(`Gagal menyimpan foto olahraga: ${err.message}`);
         }
         continue;
       }
@@ -2593,6 +2879,36 @@ async function handlePullTelegram(silent = false) {
         continue;
       }
 
+      if (intent.kind === 'add_workout') {
+        const w = intent.workout;
+        const record = {
+          id: `wrk-${createId().slice(0, 8)}`,
+          date: w.date,
+          time: w.time || new Date().toTimeString().slice(0, 5),
+          memberId: w.memberId || 'all',
+          workoutType: w.workoutType || 'lainnya',
+          title: w.title || 'Aktivitas Olahraga',
+          durationMinutes: Number(w.durationMinutes || 30),
+          distanceKm: Number(w.distanceKm || 0),
+          calories: Number(w.calories || estimateWorkoutCalories(w.workoutType || 'lainnya', w.durationMinutes || 30, w.distanceKm || 0)),
+          photoId: '',
+          driveFileId: '',
+          driveUrl: '',
+          notes: w.notes || '',
+          updatedAt: new Date().toISOString()
+        };
+        await saveRecord('workouts', record);
+        state.workouts = await getAllRecords('workouts');
+        importedCount += 1;
+        workoutTouched = true;
+        const memberName = getMemberName(state, record.memberId);
+        const distPart = record.distanceKm > 0 ? ` · ${record.distanceKm} km` : '';
+        await replySafe(
+          `Olahraga dicatat: ${memberName} - ${record.title} (${record.durationMinutes} mnt${distPart}, ~${record.calories} kkal). Tetap semangat!`
+        );
+        continue;
+      }
+
       if (intent.kind === 'add_goal') {
         await saveRecord('goals', {
           id: `goal-${createId().slice(0, 8)}`,
@@ -2657,13 +2973,41 @@ async function handlePullTelegram(silent = false) {
       }
     }
 
+    if (workoutTouched && isGoogleReady && state.settings.tgAutoSheet !== false) {
+      try {
+        const sheetRes = await syncWorkoutsToGoogleSheet(
+          state.driveSession.accessToken,
+          state.settings.financeSheetId,
+          state.workouts,
+          state.familyMembers
+        );
+        state.settings.financeSheetId = sheetRes.spreadsheetId;
+        await saveSetting('financeSheetId', sheetRes.spreadsheetId);
+      } catch {
+        // Keep local workout records intact if Sheets API fails.
+      }
+    }
+
     if (importedCount > 0) {
+      let driveSynced = false;
+      if (isGoogleReady && (state.settings.tgAutoDrive !== false || state.settings.autoSyncDrive)) {
+        try {
+          await performSmartMergeWithDrive();
+          driveSynced = true;
+        } catch {
+          // Keep local Telegram imports intact if Drive catalog sync fails.
+        }
+      }
       await refreshAllCollections();
       const activeTag = document.activeElement?.tagName;
       if (!silent || !['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) {
         await renderCurrentView();
       }
-      showToast(`${importedCount} item baru diproses dari Bot Telegram.`);
+      showToast(
+        driveSynced
+          ? `${importedCount} item baru dari Bot Telegram tersimpan & tersinkron ke Google Drive.`
+          : `${importedCount} item baru diproses dari Bot Telegram.`
+      );
     } else if (!silent) {
       showToast(
         repliedCount > 0
@@ -3592,6 +3936,102 @@ function bindGlobalEvents() {
     showToast('Core Memory keluarga disimpan.');
   });
 
+  els.workoutForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    els.workoutFormError.hidden = true;
+    const title = els.workoutTitle.value.trim();
+    const date = els.workoutDate.value;
+    const durationMinutes = Number(els.workoutDuration.value || 0);
+    if (!title || !date || durationMinutes <= 0) {
+      els.workoutFormError.textContent = 'Nama aktivitas, tanggal, dan durasi (menit) wajib diisi.';
+      els.workoutFormError.hidden = false;
+      return;
+    }
+
+    const existingId = els.workoutId.value.trim();
+    const existing = existingId ? state.workouts.find((w) => w.id === existingId) : null;
+    const wrkId = existing?.id || `wrk-${createId().slice(0, 8)}`;
+    const workoutType = els.workoutType.value || 'lainnya';
+    const distanceKm = Number(els.workoutDistance.value || 0);
+    const caloriesInput = Number(els.workoutCalories.value || 0);
+    const calories =
+      caloriesInput > 0 ? caloriesInput : estimateWorkoutCalories(workoutType, durationMinutes, distanceKm);
+
+    let photoId = existing?.photoId || '';
+    let driveUrl = els.workoutDriveUrl.value.trim();
+    let driveFileId = existing?.driveFileId || '';
+
+    const rawPhoto = els.workoutPhoto.files?.[0];
+    if (rawPhoto) {
+      const compressed = await compressImageFile(rawPhoto, 1400, 0.8);
+      photoId = `photo-${wrkId}`;
+      await saveFileBlob(photoId, {
+        blob: compressed,
+        fileName: compressed.name,
+        mimeType: compressed.type || 'image/jpeg',
+        size: compressed.size
+      });
+
+      if (els.workoutUploadDrive.checked && state.driveSession.connected && Date.now() < state.driveSession.expiresAt) {
+        try {
+          const folderId = await ensureVaultFolder(
+            state.driveSession.accessToken,
+            state.settings.driveFolderName || 'RUMAHKU - Dokumen Pribadi'
+          );
+          const uploaded = await uploadFileToDrive(
+            state.driveSession.accessToken,
+            folderId,
+            compressed,
+            `olahraga-${date}-${compressed.name}`,
+            compressed.type || 'image/jpeg'
+          );
+          driveFileId = uploaded.id;
+          driveUrl = uploaded.webViewLink;
+        } catch (err) {
+          showToast(`Foto tersimpan lokal, gagal upload Drive: ${err.message}`);
+        }
+      }
+    }
+
+    await saveRecord('workouts', {
+      id: wrkId,
+      date,
+      time: els.workoutTime.value || new Date().toTimeString().slice(0, 5),
+      memberId: els.workoutMember.value || 'all',
+      workoutType,
+      title,
+      durationMinutes,
+      distanceKm,
+      calories,
+      photoId,
+      driveFileId,
+      driveUrl,
+      notes: els.workoutNotes.value.trim(),
+      updatedAt: new Date().toISOString()
+    });
+    state.workouts = await getAllRecords('workouts');
+    state.workoutMonth = date.slice(0, 7);
+    closeDialog(els.workoutModal);
+    await renderCurrentView();
+
+    if (state.driveSession.connected && Date.now() < state.driveSession.expiresAt && state.settings.tgAutoSheet !== false) {
+      try {
+        const sheetRes = await syncWorkoutsToGoogleSheet(
+          state.driveSession.accessToken,
+          state.settings.financeSheetId,
+          state.workouts,
+          state.familyMembers
+        );
+        state.settings.financeSheetId = sheetRes.spreadsheetId;
+        await saveSetting('financeSheetId', sheetRes.spreadsheetId);
+      } catch {
+        // Keep local record intact if Sheets sync fails.
+      }
+    }
+
+    showToast('Aktivitas olahraga disimpan.');
+  });
+
   els.viewContainer.addEventListener('click', async (e) => {
     const target = e.target.closest(
       '[data-action], #btn-connect-drive, #btn-smart-merge-drive, #btn-sync-drive-now, #btn-restore-drive-now, #btn-test-telegram, #btn-pull-telegram-settings, #btn-remove-pin, #btn-export-catalog, #btn-export-full'
@@ -3962,6 +4402,72 @@ function bindGlobalEvents() {
         await saveSetting('financeSheetId', res.spreadsheetId);
         await renderCurrentView();
         showToast('Tab Perawatan & Kendaraan berhasil dirapikan di Google Sheet.');
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        target.disabled = false;
+      }
+      return;
+    }
+
+    // Workout / Exercise actions
+    if (action === 'open-workout-modal') {
+      openWorkoutModal(null);
+      return;
+    }
+    if (action === 'edit-workout') {
+      const wrk = state.workouts.find((w) => w.id === target.dataset.workoutId);
+      if (wrk) openWorkoutModal(wrk);
+      return;
+    }
+    if (action === 'delete-workout') {
+      const removed = state.workouts.find((w) => w.id === target.dataset.workoutId);
+      await deleteRecord('workouts', target.dataset.workoutId);
+      state.workouts = await getAllRecords('workouts');
+      await renderCurrentView();
+      showToast('Aktivitas olahraga dihapus.', removed ? async () => {
+        await saveRecord('workouts', removed);
+        state.workouts = await getAllRecords('workouts');
+        await renderCurrentView();
+      } : null);
+      return;
+    }
+    if (action === 'send-workout-telegram') {
+      const token = state.settings.telegramBotToken;
+      const chatId = state.settings.telegramChatId;
+      if (!token || !chatId) {
+        showToast('Hubungkan Bot Telegram terlebih dahulu di Integrasi & PIN.');
+        return;
+      }
+      target.disabled = true;
+      try {
+        const analysis = analyzeWorkouts(state.workouts, state.familyMembers, state.workoutMonth);
+        await sendTelegramMessage(token, chatId, buildWorkoutSummaryText(analysis));
+        showToast('Rekap olahraga bulanan terkirim ke Telegram.');
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        target.disabled = false;
+      }
+      return;
+    }
+    if (action === 'sync-workout-sheet') {
+      if (!state.driveSession.connected || Date.now() >= state.driveSession.expiresAt) {
+        showToast('Hubungkan akun Google terlebih dahulu di Integrasi & PIN.');
+        return;
+      }
+      target.disabled = true;
+      try {
+        const res = await syncWorkoutsToGoogleSheet(
+          state.driveSession.accessToken,
+          state.settings.financeSheetId,
+          state.workouts,
+          state.familyMembers
+        );
+        state.settings.financeSheetId = res.spreadsheetId;
+        await saveSetting('financeSheetId', res.spreadsheetId);
+        await renderCurrentView();
+        showToast('Tab Olahraga berhasil dirapikan di Google Sheet.');
       } catch (err) {
         showToast(err.message);
       } finally {
@@ -4360,12 +4866,14 @@ function bindGlobalEvents() {
           state.driveSession.accessToken,
           state.settings.driveFolderName || 'RUMAHKU - Dokumen Pribadi'
         );
+        await uploadPendingLocalMediaToDrive(folderId);
         const catalog = await exportVaultCatalog(false);
         await syncCatalogToDrive(state.driveSession.accessToken, folderId, catalog);
         state.settings.lastDriveSyncAt = new Date().toISOString();
         await saveSetting('lastDriveSyncAt', state.settings.lastDriveSyncAt);
+        await refreshAllCollections();
         await renderCurrentView();
-        showToast('Seluruh katalog RUMAHKU berhasil diunggah ke Google Drive.');
+        showToast('Seluruh katalog & berkas lokal RUMAHKU berhasil diunggah ke Google Drive.');
       } catch (err) {
         showToast(err.message);
       } finally {
@@ -4672,6 +5180,15 @@ function bindGlobalEvents() {
     } else if (t.id === 'health-month-filter') {
       state.healthMonth = t.value;
       await renderCurrentView();
+    } else if (t.id === 'workout-month-filter') {
+      state.workoutMonth = t.value;
+      await renderCurrentView();
+    } else if (t.id === 'workout-member-filter') {
+      state.workoutMemberFilter = t.value;
+      await renderCurrentView();
+    } else if (t.id === 'workout-type-filter') {
+      state.workoutTypeFilter = t.value;
+      await renderCurrentView();
     } else if (t.id === 'input-import-vault') {
       const file = t.files?.[0];
       if (!file) return;
@@ -4698,7 +5215,7 @@ function bindGlobalEvents() {
 }
 
 async function refreshAllCollections() {
-  const [rooms, familyMembers, documents, finances, trips, goals, notes, memories, bundles, bills, meals, healthLogs, maintenance] =
+  const [rooms, familyMembers, documents, finances, trips, goals, notes, memories, bundles, bills, meals, healthLogs, maintenance, workouts] =
     await Promise.all([
       getAllRooms(),
       getAllFamilyMembers(),
@@ -4712,7 +5229,8 @@ async function refreshAllCollections() {
       getAllRecords('bills'),
       getAllRecords('meals'),
       getAllRecords('healthLogs'),
-      getAllRecords('maintenance')
+      getAllRecords('maintenance'),
+      getAllRecords('workouts')
     ]);
   state.rooms = rooms;
   state.familyMembers = familyMembers;
@@ -4727,6 +5245,7 @@ async function refreshAllCollections() {
   state.meals = meals;
   state.healthLogs = healthLogs;
   state.maintenance = maintenance;
+  state.workouts = workouts;
 }
 
 async function registerServiceWorker() {

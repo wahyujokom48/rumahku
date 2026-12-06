@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rumahku-shell-v16';
+const CACHE_NAME = 'rumahku-shell-v18';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const APP_SHELL_ASSETS = [
   './js/drive.js',
   './js/health.js',
   './js/maintenance.js',
+  './js/workout.js',
   './js/integrations.js',
   './js/icons.js',
   './js/utils.js',

@@ -8,6 +8,11 @@ import {
   buildSmartRecommendation,
   formatScheduleLabel
 } from './maintenance.js';
+import {
+  WORKOUT_TYPES,
+  WORKOUT_TYPE_LABELS,
+  analyzeWorkouts
+} from './workout.js';
 import { escapeHtml, formatDateId, formatCurrencyIdr } from './utils.js';
 
 function getPocketLabel(state, memberId) {
@@ -1167,6 +1172,171 @@ export function renderPerawatanView(state) {
                       <button type="button" class="btn btn-secondary btn-compact" data-action="edit-maintenance" data-mnt-id="${escapeHtml(item.id)}">Ubah</button>
                     </div>
                     <button type="button" class="btn btn-danger btn-compact" data-action="delete-maintenance" data-mnt-id="${escapeHtml(item.id)}">Hapus</button>
+                  </div>
+                </article>
+              `;
+            })
+            .join('')}
+        </div>
+      `
+    }
+  `;
+}
+
+export function renderOlahragaView(state, workoutPhotoUrls = {}) {
+  const monthFilter = state.workoutMonth || new Date().toISOString().slice(0, 7);
+  const typeFilter = state.workoutTypeFilter || 'all';
+  const memberFilter = state.workoutMemberFilter || 'all';
+
+  const allWorkouts = state.workouts || [];
+  const filtered = allWorkouts
+    .filter((w) => {
+      if (monthFilter && !(w.date || '').startsWith(monthFilter)) return false;
+      if (typeFilter !== 'all' && w.workoutType !== typeFilter) return false;
+      if (memberFilter !== 'all' && (w.memberId || 'all') !== memberFilter) return false;
+      return true;
+    })
+    .sort((a, b) => `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`));
+
+  const analysis = analyzeWorkouts(
+    allWorkouts.filter((w) => memberFilter === 'all' || (w.memberId || 'all') === memberFilter),
+    state.familyMembers,
+    monthFilter
+  );
+
+  const sheetId = parseGoogleSheetId(state.settings.financeSheetId);
+  const sheetUrl = sheetId ? `https://docs.google.com/spreadsheets/d/${sheetId}/edit` : '';
+
+  return `
+    <section class="room-hero">
+      <div class="room-hero-left">
+        <span class="room-door-icon">${getIcon('workout', 24)}</span>
+        <div>
+          <h1>Aktivitas Olahraga Keluarga</h1>
+          <p class="section-sub">Catat jadwal lari, jalan kaki, gowes, gym, renang, atau olahraga lainnya beserta foto aktivitas yang otomatis tersambung ke Bot Telegram, Google Drive, dan Google Sheets.</p>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" data-action="open-workout-modal">
+          ${getIcon('plus', 18)}
+          <span>Catat Olahraga</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="summary-strip" aria-label="Ringkasan aktivitas olahraga bulan ini">
+      <div class="summary-tile">
+        <span class="summary-label">Total Sesi (${escapeHtml(monthFilter)})</span>
+        <span class="summary-value">${analysis.totalSessions} sesi</span>
+        <span class="field-hint">Aktif 7 hari terakhir: ${analysis.activeDaysLast7} hari</span>
+      </div>
+      <div class="summary-tile">
+        <span class="summary-label">Total Durasi &amp; Jarak</span>
+        <span class="summary-value">${analysis.totalMinutes} menit</span>
+        <span class="field-hint">${analysis.totalDistanceKm > 0 ? `Total jarak: ${analysis.totalDistanceKm} km` : 'Tambahkan jarak (km) untuk lari/gowes'}</span>
+      </div>
+      <div class="summary-tile">
+        <span class="summary-label">Estimasi Kalori Terbakar</span>
+        <span class="summary-value">${analysis.totalCalories.toLocaleString('id-ID')} kkal</span>
+        <span class="field-hint">${analysis.photoCount} foto olahraga terdokumentasi</span>
+      </div>
+    </div>
+
+    <section class="filter-bar" aria-label="Filter dan sinkronisasi olahraga">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <div class="field" style="flex:0 1 170px;margin:0;">
+          <label for="workout-month-filter" class="sr-only">Filter bulan</label>
+          <input id="workout-month-filter" type="month" value="${escapeHtml(monthFilter)}">
+        </div>
+        <label for="workout-member-filter" class="sr-only">Filter anggota keluarga</label>
+        <select id="workout-member-filter">
+          <option value="all" ${memberFilter === 'all' ? 'selected' : ''}>Semua Anggota</option>
+          ${state.familyMembers
+            .map(
+              (m) =>
+                `<option value="${escapeHtml(m.id)}" ${memberFilter === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`
+            )
+            .join('')}
+        </select>
+        <label for="workout-type-filter" class="sr-only">Filter jenis olahraga</label>
+        <select id="workout-type-filter">
+          <option value="all" ${typeFilter === 'all' ? 'selected' : ''}>Semua Jenis</option>
+          ${WORKOUT_TYPES.map(
+            (t) =>
+              `<option value="${escapeHtml(t.id)}" ${typeFilter === t.id ? 'selected' : ''}>${escapeHtml(t.label)}</option>`
+          ).join('')}
+        </select>
+      </div>
+      <div class="filter-controls">
+        <button type="button" class="btn btn-secondary btn-compact" data-action="send-workout-telegram">
+          Kirim Rekap ke Telegram
+        </button>
+        <button type="button" class="btn btn-secondary btn-compact" data-action="sync-workout-sheet">
+          ${getIcon('cloud', 16)} Sinkron ke Google Sheet
+        </button>
+        ${
+          sheetUrl
+            ? `<a href="${escapeHtml(sheetUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-compact">${getIcon('external', 15)} Buka Sheet</a>`
+            : ''
+        }
+      </div>
+    </section>
+
+    <section class="panel-card" style="margin-top:14px;">
+      <p class="field-hint" style="margin:0;">
+        <strong>Tips Bot Telegram &amp; Foto:</strong> Kirim chat seperti
+        <code>lari pagi 30 menit 5km</code>,
+        <code>gym 1 jam 350 kkal</code>, atau
+        <strong>kirim foto olahraga</strong> dengan caption <code>olahraga gowes 12 km 45 menit</code>.
+        Foto otomatis disimpan lokal &amp; diunggah ke Google Drive, lalu baris aktivitasnya dirapikan ke tab <strong>Olahraga</strong> di Google Sheets. Ketik <code>rekap olahraga</code> di Telegram untuk cek laporan bulanan.
+      </p>
+    </section>
+
+    ${
+      filtered.length === 0
+        ? `
+        <div class="state-card" style="margin-top:16px;">
+          <p class="state-title">Belum ada aktivitas olahraga di periode ini</p>
+          <p class="state-desc">Catat sesi olahraga pertama Anda di sini, atau kirim pesan &amp; foto olahraga langsung lewat Bot Telegram RUMAHKU.</p>
+          <button type="button" class="btn btn-primary" data-action="open-workout-modal">+ Catat Olahraga Pertama</button>
+        </div>
+      `
+        : `
+        <div class="docs-grid" style="margin-top:16px;">
+          ${filtered
+            .map((item) => {
+              const photoUrl = workoutPhotoUrls[item.id] || '';
+              const typeLabel = WORKOUT_TYPE_LABELS[item.workoutType] || 'Olahraga Lainnya';
+              return `
+                <article class="memory-card">
+                  ${
+                    photoUrl
+                      ? `<div class="memory-photo-wrap"><img src="${photoUrl}" alt="Foto olahraga ${escapeHtml(item.title)}"></div>`
+                      : ''
+                  }
+                  <div class="memory-body">
+                    <div class="doc-card-head">
+                      <h3>${escapeHtml(item.title)}</h3>
+                      <span class="status-tag tag-accent">${formatDateId(item.date)}${item.time ? ` · ${escapeHtml(item.time)}` : ''}</span>
+                    </div>
+                    <div class="doc-badges">
+                      <span class="status-tag tag-neutral">${escapeHtml(typeLabel)}</span>
+                      <span class="status-tag tag-neutral">${escapeHtml(getMemberName(state, item.memberId))}</span>
+                      <span class="status-tag tag-safe">${Number(item.durationMinutes || 0)} menit</span>
+                      ${Number(item.distanceKm || 0) > 0 ? `<span class="status-tag tag-accent">${Number(item.distanceKm)} km</span>` : ''}
+                      <span class="status-tag tag-neutral">~${Number(item.calories || 0)} kkal</span>
+                      ${item.driveFileId ? `<span class="status-tag tag-safe">Foto di Drive</span>` : ''}
+                    </div>
+                    ${item.notes && item.notes !== item.title ? `<p class="section-sub" style="white-space:pre-line;">${escapeHtml(item.notes)}</p>` : ''}
+                    ${
+                      item.driveUrl
+                        ? `<a href="${escapeHtml(item.driveUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-compact">${getIcon('external', 15)} Buka Foto di Google Drive</a>`
+                        : ''
+                    }
+                    <div class="doc-card-foot">
+                      <button type="button" class="btn btn-secondary btn-compact" data-action="edit-workout" data-workout-id="${escapeHtml(item.id)}">Ubah</button>
+                      <button type="button" class="btn btn-danger btn-compact" data-action="delete-workout" data-workout-id="${escapeHtml(item.id)}">Hapus</button>
+                    </div>
                   </div>
                 </article>
               `;

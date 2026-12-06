@@ -11,6 +11,7 @@ import {
   parseIntervalMonthsFromText,
   parseAnnualMonthFromText
 } from './maintenance.js';
+import { parseWorkoutText } from './workout.js';
 
 export function parseGoogleSheetId(rawInput) {
   const text = String(rawInput || '').trim();
@@ -469,6 +470,22 @@ export function classifyAttachmentFromText(caption, fileName, rooms = [], family
   const combined = `${caption || ''} ${fileName || ''}`.trim();
   const lower = combined.toLowerCase();
 
+  const isExplicitMemory = /^(memori|memory|kenangan|momen)\s*:?/i.test(String(caption || '').trim());
+  const isExplicitDoc = /^(dokumen|doc|simpan|upload)\s*:?/i.test(String(caption || '').trim());
+  const hasWorkoutCue =
+    /\b(olahraga|workout|latihan|exercise|lari|jogging|joging|running|treadmill|jalan\s*pagi|jalan\s*sore|jalan\s*kaki|jalan\s*sehat|sepeda|gowes|cycling|gym|fitness|fitnes|angkat\s*beban|kalistenik|push\s*up|plank|renang|berenang|badminton|bulutangkis|futsal|basket|tenis|padel|yoga|pilates|senam|zumba|hiit|kardio|cardio|skipping|strava|garmin)\b/i.test(
+      lower
+    );
+
+  if (hasWorkoutCue && !isExplicitMemory && !isExplicitDoc) {
+    const parsedWorkout = parseWorkoutText(caption || fileName || 'Olahraga');
+    return {
+      target: 'workout',
+      memberId: detectMemberId(combined, familyMembers, senderPocket),
+      workout: parsedWorkout
+    };
+  }
+
   if (/\b(memori|memory|kenangan|momen|album)\b/.test(lower)) {
     const cleanTitle =
       String(caption || '')
@@ -541,11 +558,20 @@ export function parseTelegramMessageIntent(msg, stateContext) {
     const fileId = docAttachment ? docAttachment.file_id : largestPhoto.file_id;
     const fileName = docAttachment?.file_name || `foto-telegram-${dateIso}.jpg`;
     const mimeType = docAttachment?.mime_type || 'image/jpeg';
+    const timeStr = msg.date
+      ? new Date(msg.date * 1000).toTimeString().slice(0, 5)
+      : new Date().toTimeString().slice(0, 5);
     const classification = classifyAttachmentFromText(rawText, fileName, rooms, familyMembers, senderPocket);
     return {
-      kind: classification.target === 'memory' ? 'upload_memory' : 'upload_document',
+      kind:
+        classification.target === 'workout'
+          ? 'upload_workout'
+          : classification.target === 'memory'
+          ? 'upload_memory'
+          : 'upload_document',
       chatId,
       dateIso,
+      timeStr,
       fileId,
       fileName,
       mimeType,
@@ -592,6 +618,10 @@ export function parseTelegramMessageIntent(msg, stateContext) {
 
   if (/^\/?(?:cek\s+(?:servis|service|perawatan|pajak|ac|oli|kendaraan)|jadwal\s+(?:servis|service|perawatan)|rekap\s+perawatan)\b/i.test(lower)) {
     return { kind: 'query_maintenance', chatId };
+  }
+
+  if (/^\/?(?:cek\s+olahraga|rekap\s+olahraga|riwayat\s+olahraga|laporan\s+olahraga|olahraga\s+bulan\s+ini)\b/i.test(lower)) {
+    return { kind: 'query_workouts', chatId };
   }
 
   if (/^\/?(?:start|help|bantuan|menu|panduan|fitur|cara\s+pakai|halo|hai|hi)\b/i.test(lower)) {
@@ -745,6 +775,34 @@ export function parseTelegramMessageIntent(msg, stateContext) {
         cost,
         notes: rawText,
         memberId: senderPocket
+      }
+    };
+  }
+
+  // 2a-4. Workout / Exercise Activity Log ("olahraga lari 30 menit 5km", "gym 1 jam 350 kkal", "bu istri yoga 30 menit")
+  const hasExplicitWorkoutPrefix = /^\/?(?:olahraga|workout|latihan|exercise)\b/i.test(lower);
+  const hasWorkoutKeyword =
+    /\b(olahraga|workout|lari|jogging|joging|running|treadmill|jalan\s*pagi|jalan\s*sore|jalan\s*kaki|jalan\s*sehat|sepeda|gowes|cycling|gym|fitness|fitnes|angkat\s*beban|kalistenik|push\s*up|plank|renang|berenang|badminton|bulutangkis|futsal|basket|tenis|padel|yoga|pilates|senam|zumba|hiit|kardio|cardio|skipping)\b/i.test(
+      lower
+    );
+  const looksLikeFinanceOrMaintenance =
+    /\b(beli|bayar|transfer|sewa|servis|service|ganti\s+oli|pajak|stnk)\b/i.test(lower);
+
+  if (
+    (hasExplicitWorkoutPrefix || (hasWorkoutKeyword && !looksLikeFinanceOrMaintenance)) &&
+    !/^\/?catat\b/i.test(lower)
+  ) {
+    const parsedWorkout = parseWorkoutText(rawText, dateIso);
+    const timeStr = msg.date
+      ? new Date(msg.date * 1000).toTimeString().slice(0, 5)
+      : new Date().toTimeString().slice(0, 5);
+    return {
+      kind: 'add_workout',
+      chatId,
+      workout: {
+        ...parsedWorkout,
+        time: timeStr,
+        memberId: detectMemberId(rawText, familyMembers, senderPocket)
       }
     };
   }
@@ -935,12 +993,18 @@ export function buildTelegramHelpReply() {
     '- "servis mobil tiap 5k km jalan"',
     '- "cek servis" (cek jadwal berikutnya & rekomendasi)',
     '',
-    '6. DOKUMEN, CORE MEMORY & PENCARIAN',
+    '6. AKTIVITAS OLAHRAGA & FOTO',
+    '- "lari pagi 30 menit 5km" atau "gym 1 jam 350 kkal"',
+    '- "bu istri yoga 30 menit" atau "gowes 12 km"',
+    '- Kirim foto olahraga + caption "olahraga lari 5km 30 menit" (otomatis masuk Aktivitas Olahraga, Google Drive & Google Sheets)',
+    '- "rekap olahraga" atau "cek olahraga" (cek total sesi, durasi & kalori bulan ini)',
+    '',
+    '7. DOKUMEN, CORE MEMORY & PENCARIAN',
     '- Kirim foto/PDF + caption "Kartu Keluarga" atau "STNK Mobil" (otomatis masuk Ruangan & Google Drive)',
     '- Kirim foto + caption "kenangan: liburan pantai" (masuk Core Memory)',
     '- "cari paspor" atau "cari STNK"',
     '',
-    '7. JALAN-JALAN, GOALS & CATATAN BEBAS',
+    '8. JALAN-JALAN, GOALS & CATATAN BEBAS',
     '- "rencana jalan ke Bandung 2026-12-20 3jt"',
     '- "goal dana darurat 20jt"',
     '- "catatan: ukuran sepatu anak 28"',

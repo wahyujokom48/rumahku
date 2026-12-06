@@ -22,7 +22,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="./styles.css?v=16">
+  <link rel="stylesheet" href="./styles.css?v=17">
 </head>
 <body>
   <a href="#main-content" class="skip-link">Lewati ke konten utama</a>
@@ -75,6 +75,10 @@
           <a href="#kesehatan" class="nav-item" data-nav="kesehatan">
             <span class="nav-icon" data-icon="medical"></span>
             <span class="nav-label">Makan &amp; Kesehatan</span>
+          </a>
+          <a href="#olahraga" class="nav-item" data-nav="olahraga">
+            <span class="nav-icon" data-icon="workout"></span>
+            <span class="nav-label">Aktivitas Olahraga</span>
           </a>
           <a href="#perawatan" class="nav-item" data-nav="perawatan">
             <span class="nav-icon" data-icon="checklist"></span>
@@ -1151,6 +1155,89 @@
     </div>
   </dialog>
 
+  <!-- Workout / Exercise Activity Modal -->
+  <dialog id="workout-modal" class="modal-dialog" aria-labelledby="workout-modal-title">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 id="workout-modal-title">Catat Aktivitas Olahraga</h2>
+        <button type="button" class="icon-btn" data-close-dialog="workout-modal" aria-label="Tutup catatan olahraga"></button>
+      </div>
+      <form id="workout-form" class="modal-body" novalidate>
+        <input type="hidden" id="workout-id">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="workout-member">Anggota Keluarga</label>
+            <select id="workout-member"></select>
+          </div>
+          <div class="field">
+            <label for="workout-type">Jenis Olahraga</label>
+            <select id="workout-type">
+              <option value="lari">Lari / Jogging</option>
+              <option value="jalan">Jalan Kaki</option>
+              <option value="sepeda">Sepeda / Gowes</option>
+              <option value="gym">Gym / Angkat Beban</option>
+              <option value="renang">Renang</option>
+              <option value="raket_tim">Badminton / Futsal / Tim</option>
+              <option value="yoga">Yoga / Stretching</option>
+              <option value="senam">Senam / HIIT / Kardio</option>
+              <option value="lainnya">Olahraga Lainnya</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="workout-title">Nama Aktivitas <span class="req">*</span></label>
+          <input type="text" id="workout-title" placeholder="Contoh: Lari pagi keliling komplek, Gym upper body, Gowes santai" required>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="workout-date">Tanggal <span class="req">*</span></label>
+            <input type="date" id="workout-date" required>
+          </div>
+          <div class="field">
+            <label for="workout-time">Jam</label>
+            <input type="time" id="workout-time">
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="workout-duration">Durasi (menit) <span class="req">*</span></label>
+            <input type="number" id="workout-duration" min="1" max="600" step="1" placeholder="Mis. 30" required>
+          </div>
+          <div class="field">
+            <label for="workout-distance">Jarak (km, opsional)</label>
+            <input type="number" id="workout-distance" min="0" step="0.1" placeholder="Mis. 5.0">
+          </div>
+        </div>
+        <div class="field">
+          <label for="workout-calories">Kalori Terbakar (kkal, opsional)</label>
+          <input type="number" id="workout-calories" min="0" step="10" placeholder="Kosongkan untuk estimasi otomatis berdasarkan jenis &amp; durasi">
+        </div>
+        <div class="field">
+          <label for="workout-photo">Foto Olahraga (Otomatis dikompres di perangkat)</label>
+          <input type="file" id="workout-photo" accept="image/*">
+          <label class="checkbox-label" style="margin-top:6px;">
+            <input type="checkbox" id="workout-upload-drive" checked>
+            <span>Unggah foto olahraga langsung ke folder RUMAHKU di Google Drive (jika Google terhubung)</span>
+          </label>
+          <p class="field-hint" id="workout-photo-hint">Opsional. Foto juga bisa dikirim langsung lewat Bot Telegram dengan caption seperti "olahraga lari 5km 30 menit".</p>
+        </div>
+        <div class="field">
+          <label for="workout-drive-url">Atau Tautan Foto / Aktivitas Google Drive (opsional)</label>
+          <input type="url" id="workout-drive-url" placeholder="https://drive.google.com/...">
+        </div>
+        <div class="field">
+          <label for="workout-notes">Catatan Latihan (opsional)</label>
+          <textarea id="workout-notes" rows="2" placeholder="Contoh: Pace 6:20, cuaca cerah, badan terasa lebih bugar"></textarea>
+        </div>
+        <p id="workout-form-error" class="form-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-dialog="workout-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Olahraga</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
   <!-- Unified Global Search Modal (Ctrl+K) -->
   <dialog id="global-search-modal" class="modal-dialog" aria-labelledby="global-search-title">
     <div class="modal-shell">
@@ -1162,7 +1249,7 @@
         <div class="search-input-wrap">
           <span class="search-icon" data-icon="search"></span>
           <label for="global-search-input" class="sr-only">Ketik kata kunci pencarian rumah</label>
-          <input id="global-search-input" type="search" placeholder="Cari dokumen, catatan, kenangan, keuangan, tagihan, trip, atau goal...">
+          <input id="global-search-input" type="search" placeholder="Cari dokumen, olahraga, catatan, kenangan, keuangan, tagihan, trip, atau goal...">
         </div>
         <div id="global-search-results" class="search-result-list"></div>
       </div>
@@ -1172,6 +1259,6 @@
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
   <div id="assertive-announcer" class="sr-only" role="alert" aria-live="assertive"></div>
 
-  <script type="module" src="./js/app.js?v=16"></script>
+  <script type="module" src="./js/app.js?v=17"></script>
 </body>
 </html>

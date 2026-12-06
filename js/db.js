@@ -1,5 +1,5 @@
 const DB_NAME = 'rumahku_vault_v1';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 export const DEFAULT_ROOMS = [
   {
@@ -122,6 +122,9 @@ function openDatabase() {
       }
       if (!db.objectStoreNames.contains('maintenance')) {
         db.createObjectStore('maintenance', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('workouts')) {
+        db.createObjectStore('workouts', { keyPath: 'id' });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -277,7 +280,7 @@ async function dataUrlToBlob(dataUrl) {
 }
 
 export async function exportVaultCatalog(includeLocalFiles = false) {
-  const [rooms, documents, familyMembers, finances, trips, goals, notes, memories, bundles, bills, meals, healthLogs, maintenance, settings] =
+  const [rooms, documents, familyMembers, finances, trips, goals, notes, memories, bundles, bills, meals, healthLogs, maintenance, workouts, settings] =
     await Promise.all([
       getAllRooms(),
       getAllDocuments(),
@@ -292,6 +295,7 @@ export async function exportVaultCatalog(includeLocalFiles = false) {
       getAllRecords('meals'),
       getAllRecords('healthLogs'),
       getAllRecords('maintenance'),
+      getAllRecords('workouts'),
       getSettings()
     ]);
 
@@ -311,7 +315,7 @@ export async function exportVaultCatalog(includeLocalFiles = false) {
 
   return {
     app: 'RUMAHKU',
-    schemaVersion: 5,
+    schemaVersion: 6,
     exportedAt: new Date().toISOString(),
     rooms,
     documents,
@@ -326,6 +330,7 @@ export async function exportVaultCatalog(includeLocalFiles = false) {
     meals,
     healthLogs,
     maintenance,
+    workouts,
     settings: {
       driveFolderName: settings.driveFolderName || 'RUMAHKU - Dokumen Pribadi',
       privacyMaskDefault: Boolean(settings.privacyMaskDefault),
@@ -353,7 +358,8 @@ export async function importVaultCatalog(payload) {
     ['bills', payload.bills],
     ['meals', payload.meals],
     ['healthLogs', payload.healthLogs],
-    ['maintenance', payload.maintenance]
+    ['maintenance', payload.maintenance],
+    ['workouts', payload.workouts]
   ];
 
   for (const [storeName, list] of collections) {

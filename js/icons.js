@@ -92,6 +92,8 @@ export function getIcon(name, size = 20) {
       return `<svg ${s} ${SVG_BASE}><path d="M7 8V4h10v4M6 17H4v-6h16v6h-2"/><rect x="7" y="14" width="10" height="6"/></svg>`;
     case 'history':
       return `<svg ${s} ${SVG_BASE}><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.5"/><path d="M4 4v4.5h4.5M12 8v4.5l3 2"/></svg>`;
+    case 'workout':
+      return `<svg ${s} ${SVG_BASE}><path d="M3 10v4M6 8v8M18 8v8M21 10v4M6 12h12"/></svg>`;
     case 'file':
     default:
       return `<svg ${s} ${SVG_BASE}><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4M9 12h6M9 16h4"/></svg>`;

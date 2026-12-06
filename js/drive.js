@@ -269,11 +269,12 @@ export function smartMergeCatalogs(localCatalog, remoteCatalog) {
     'bills',
     'meals',
     'healthLogs',
-    'maintenance'
+    'maintenance',
+    'workouts'
   ];
   const merged = {
     app: 'RUMAHKU',
-    schemaVersion: 5,
+    schemaVersion: 6,
     exportedAt: new Date().toISOString(),
     settings: { ...(remoteCatalog?.settings || {}), ...(localCatalog?.settings || {}) },
     files: localCatalog?.files || []

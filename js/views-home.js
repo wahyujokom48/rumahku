@@ -1259,6 +1259,7 @@ export function renderPengaturanView(state) {
               <button type="button" class="btn btn-secondary" id="btn-check-tg-webhook">Cek Status Webhook</button>
               <button type="button" class="btn btn-ghost" id="btn-disable-tg-webhook">Nonaktifkan Webhook</button>
             </div>
+            <p id="tg-webhook-feedback" class="field-hint" style="margin:0;" aria-live="polite"></p>
           </div>
 
           <div style="grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:10px;">

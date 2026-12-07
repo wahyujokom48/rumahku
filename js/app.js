@@ -4125,7 +4125,7 @@ function bindGlobalEvents() {
 
   els.viewContainer.addEventListener('click', async (e) => {
     const target = e.target.closest(
-      '[data-action], #btn-connect-drive, #btn-smart-merge-drive, #btn-sync-drive-now, #btn-restore-drive-now, #btn-test-telegram, #btn-pull-telegram-settings, #btn-remove-pin, #btn-export-catalog, #btn-export-full'
+      '[data-action], #btn-connect-drive, #btn-smart-merge-drive, #btn-sync-drive-now, #btn-restore-drive-now, #btn-test-telegram, #btn-run-auto-reminders-now, #btn-pull-telegram-settings, #btn-enable-tg-webhook, #btn-disable-tg-webhook, #btn-check-tg-webhook, #btn-remove-pin, #btn-export-catalog, #btn-export-full'
     );
     if (!target) return;
 
@@ -5045,11 +5045,17 @@ function bindGlobalEvents() {
       const chatId = document.getElementById('setting-tg-chat-id')?.value.trim() || state.settings.telegramChatId;
       const husbandId = document.getElementById('setting-tg-husband-id')?.value.trim() || state.settings.tgHusbandUserId;
       const wifeId = document.getElementById('setting-tg-wife-id')?.value.trim() || state.settings.tgWifeUserId;
+      const feedbackEl = document.getElementById('tg-webhook-feedback');
       if (!token) {
-        showToast('Isi Telegram Bot Token terlebih dahulu sebelum mengaktifkan Webhook 24/7.');
+        const msg = 'Isi Telegram Bot Token terlebih dahulu sebelum mengaktifkan Webhook 24/7.';
+        if (feedbackEl) feedbackEl.textContent = msg;
+        showToast(msg);
         return;
       }
+      const prevLabel = target.textContent;
       target.disabled = true;
+      target.textContent = 'Mengaktifkan...';
+      if (feedbackEl) feedbackEl.textContent = 'Mendaftarkan Webhook 24/7 ke server Telegram...';
       try {
         state.settings.telegramBotToken = token;
         state.settings.telegramChatId = chatId;
@@ -5074,24 +5080,33 @@ function bindGlobalEvents() {
         });
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.ok) {
-          throw new Error(data?.error || 'Gagal mengaktifkan Webhook 24/7.');
+          throw new Error(data?.error || `Gagal mengaktifkan Webhook 24/7 (HTTP ${res.status}).`);
         }
         state.settings.tgWebhookEnabled = true;
         await saveSetting('tgWebhookEnabled', true);
         syncTelegramTimer();
         await renderCurrentView();
-        showToast(`Webhook 24/7 aktif di ${data.webhookUrl}`);
+        const okMsg = `Webhook 24/7 aktif di ${data.webhookUrl}`;
+        const nextFeedback = document.getElementById('tg-webhook-feedback');
+        if (nextFeedback) nextFeedback.textContent = okMsg;
+        showToast(okMsg);
       } catch (err) {
-        showToast(err.message || 'Gagal mengaktifkan Webhook 24/7.');
+        const errMsg = err.message || 'Gagal mengaktifkan Webhook 24/7.';
+        if (feedbackEl) feedbackEl.textContent = errMsg;
+        showToast(errMsg);
       } finally {
         target.disabled = false;
+        target.textContent = prevLabel;
       }
       return;
     }
 
     if (target.id === 'btn-disable-tg-webhook') {
       const token = document.getElementById('setting-tg-token')?.value.trim() || state.settings.telegramBotToken;
+      const feedbackEl = document.getElementById('tg-webhook-feedback');
+      const prevLabel = target.textContent;
       target.disabled = true;
+      target.textContent = 'Menonaktifkan...';
       try {
         const res = await fetch('/api/telegram-webhook-setup', {
           method: 'POST',
@@ -5100,28 +5115,37 @@ function bindGlobalEvents() {
         });
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.ok) {
-          throw new Error(data?.error || 'Gagal menonaktifkan Webhook 24/7.');
+          throw new Error(data?.error || `Gagal menonaktifkan Webhook 24/7 (HTTP ${res.status}).`);
         }
         state.settings.tgWebhookEnabled = false;
         await saveSetting('tgWebhookEnabled', false);
         syncTelegramTimer();
         await renderCurrentView();
-        showToast(data.message || 'Webhook 24/7 dinonaktifkan.');
+        const okMsg = data.message || 'Webhook 24/7 dinonaktifkan.';
+        const nextFeedback = document.getElementById('tg-webhook-feedback');
+        if (nextFeedback) nextFeedback.textContent = okMsg;
+        showToast(okMsg);
       } catch (err) {
-        showToast(err.message || 'Gagal menonaktifkan Webhook 24/7.');
+        const errMsg = err.message || 'Gagal menonaktifkan Webhook 24/7.';
+        if (feedbackEl) feedbackEl.textContent = errMsg;
+        showToast(errMsg);
       } finally {
         target.disabled = false;
+        target.textContent = prevLabel;
       }
       return;
     }
 
     if (target.id === 'btn-check-tg-webhook') {
+      const feedbackEl = document.getElementById('tg-webhook-feedback');
+      const prevLabel = target.textContent;
       target.disabled = true;
+      target.textContent = 'Mengecek...';
       try {
         const res = await fetch('/api/telegram-webhook-setup', { cache: 'no-store' });
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.ok) {
-          throw new Error(data?.error || 'Endpoint webhook belum tersedia (pastikan sudah deploy ke Netlify).');
+          throw new Error(data?.error || `Endpoint webhook belum tersedia (HTTP ${res.status}).`);
         }
         state.settings.tgWebhookEnabled = Boolean(data.enabled);
         await saveSetting('tgWebhookEnabled', state.settings.tgWebhookEnabled);
@@ -5130,15 +5154,19 @@ function bindGlobalEvents() {
         const errHint = data.telegramInfo?.lastErrorMessage
           ? ` | Error terakhir: ${data.telegramInfo.lastErrorMessage}`
           : '';
-        showToast(
-          data.enabled
-            ? `Webhook 24/7 AKTIF (${data.pendingInboxCount || 0} antrean menunggu sinkron)${errHint}`
-            : 'Webhook 24/7 belum aktif (saat ini mode polling).'
-        );
+        const statusMsg = data.enabled
+          ? `Webhook 24/7 AKTIF (${data.pendingInboxCount || 0} antrean menunggu sinkron)${errHint}`
+          : 'Webhook 24/7 belum aktif (saat ini mode polling).';
+        const nextFeedback = document.getElementById('tg-webhook-feedback');
+        if (nextFeedback) nextFeedback.textContent = statusMsg;
+        showToast(statusMsg);
       } catch (err) {
-        showToast(err.message || 'Gagal mengecek status webhook.');
+        const errMsg = err.message || 'Gagal mengecek status webhook.';
+        if (feedbackEl) feedbackEl.textContent = errMsg;
+        showToast(errMsg);
       } finally {
         target.disabled = false;
+        target.textContent = prevLabel;
       }
       return;
     }

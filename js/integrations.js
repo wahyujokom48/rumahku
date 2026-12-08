@@ -639,10 +639,15 @@ export function parseTelegramMessageIntent(msg, stateContext) {
     };
   }
 
-  // Body metrics update ("bb istri 55 tb 158", "berat saya 70 kg tinggi 172 cm")
-  const weightMatch = lower.match(/\b(?:bb|berat(?:\s+badan)?)\s*(?:saya|aku|suami|istri|anak|pak\s+suami|bu\s+istri)?\s*:?\s*(\d{2,3}(?:[.,]\d)?)\s*(?:kg)?\b/i);
-  const heightMatch = lower.match(/\b(?:tb|tinggi(?:\s+badan)?)\s*(?:saya|aku|suami|istri|anak|pak\s+suami|bu\s+istri)?\s*:?\s*(\d{2,3}(?:[.,]\d)?)\s*(?:cm)?\b/i);
-  if (weightMatch || heightMatch) {
+  // Body metrics update ("bb istri 55 tb 158", "berat badan saya sekarang 70 kg tinggi 172 cm", "istri 55kg 158cm")
+  const weightMatch =
+    lower.match(/\b(?:bb|berat(?:\s+badan)?)\b[^0-9\n]{0,25}?(\d{2,3}(?:[.,]\d)?)\s*(?:kg)?\b/i) ||
+    lower.match(/\b(\d{2,3}(?:[.,]\d)?)\s*kg\b/i);
+  const heightMatch =
+    lower.match(/\b(?:tb|tinggi(?:\s+badan)?)\b[^0-9\n]{0,25}?(\d{2,3}(?:[.,]\d)?)\s*(?:cm)?\b/i) ||
+    lower.match(/\b(\d{2,3}(?:[.,]\d)?)\s*cm\b/i);
+  const looksLikeShoppingWeight = /\b(beli|bayar|beras|gula|telur|ayam|daging|buah|sayur|paket|ongkir|laundry|londri)\b/i.test(lower);
+  if ((weightMatch || heightMatch) && !looksLikeShoppingWeight) {
     const weightKg = weightMatch ? Number(weightMatch[1].replace(',', '.')) : 0;
     const heightCm = heightMatch ? Number(heightMatch[1].replace(',', '.')) : 0;
     const validWeight = weightKg >= 5 && weightKg <= 250 ? weightKg : 0;
@@ -995,17 +1000,12 @@ export function parseTelegramMessageIntent(msg, stateContext) {
     };
   }
 
-  const isPrivateChat = msg.chat?.type === 'private';
-  if (isPrivateChat || rawText.startsWith('/')) {
-    return {
-      kind: 'unrecognized',
-      chatId,
-      rawText,
-      isPrivateChat
-    };
-  }
-
-  return null;
+  return {
+    kind: 'unrecognized',
+    chatId,
+    rawText,
+    isPrivateChat: msg.chat?.type === 'private'
+  };
 }
 
 const SINGLE_MESSAGE_PREFIX_RE =

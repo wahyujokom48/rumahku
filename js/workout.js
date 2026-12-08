@@ -92,6 +92,13 @@ export function parseWorkoutText(rawText, fallbackDateIso = new Date().toISOStri
     }
   }
 
+  if (!durationMinutes && distanceKm > 0) {
+    if (workoutType === 'jalan') durationMinutes = Math.max(10, Math.round(distanceKm * 12));
+    else if (workoutType === 'lari') durationMinutes = Math.max(10, Math.round(distanceKm * 7));
+    else if (workoutType === 'sepeda') durationMinutes = Math.max(10, Math.round(distanceKm * 4));
+    else durationMinutes = Math.max(15, Math.round(distanceKm * 10));
+  }
+
   // Extract explicit calories (e.g., "350 kkal", "400 kalori", "280 cal")
   let calories = 0;
   let isEstimated = true;

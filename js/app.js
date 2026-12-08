@@ -43,7 +43,7 @@ import {
   syncFinancesToGoogleSheet,
   sendTelegramMessage,
   downloadTelegramFile,
-  parseTelegramMessageIntent,
+  parseTelegramMessageIntents,
   fetchTelegramUpdatesRaw,
   buildTelegramHelpReply,
   analyzeFinances,
@@ -2592,21 +2592,25 @@ async function handlePullTelegram(silent = false) {
       const msg = upd.message || upd.channel_post;
       if (!msg) continue;
 
-      const intent = parseTelegramMessageIntent(msg, state);
-      if (!intent) continue;
+      const parsedIntents = parseTelegramMessageIntents(msg, state);
+      if (parsedIntents.length === 0) continue;
 
       const incomingChatId = String(msg.chat?.id || '').trim();
       const isAllowedChat =
         allowedChatIds.size === 0 ||
         allowedChatIds.has(incomingChatId) ||
-        intent.kind === 'claim_identity' ||
-        intent.kind === 'query_help';
+        parsedIntents.some((it) => it.kind === 'claim_identity' || it.kind === 'query_help');
       if (!isAllowedChat) continue;
 
-      const replyChatId = intent.chatId || allowedChatIdRaw.split(',')[0]?.trim() || '';
+      const replyChatId = parsedIntents[0]?.chatId || allowedChatIdRaw.split(',')[0]?.trim() || '';
+      const batchedReplies = [];
       const replySafe = async (txt) => {
         if (fromWebhookInbox) return;
         if (!replyChatId || !token) return;
+        if (parsedIntents.length > 1) {
+          batchedReplies.push(txt);
+          return;
+        }
         try {
           await sendTelegramMessage(token, replyChatId, txt);
           repliedCount += 1;
@@ -2614,6 +2618,8 @@ async function handlePullTelegram(silent = false) {
           // Do not fail data import if reply send fails.
         }
       };
+
+      for (const intent of parsedIntents) {
 
       if (intent.kind === 'claim_identity') {
         if (!intent.senderId) {
@@ -3381,6 +3387,20 @@ async function handlePullTelegram(silent = false) {
             '- Koreksi: "batal" atau "ubah jadi ..."'
           ].join('\n')
         );
+      }
+      }
+
+      if (!fromWebhookInbox && batchedReplies.length > 0 && replyChatId && token) {
+        try {
+          await sendTelegramMessage(
+            token,
+            replyChatId,
+            `Tercatat ${batchedReplies.length} aktivitas sekaligus:\n${batchedReplies.map((p, i) => `${i + 1}. ${p}`).join('\n')}`
+          );
+          repliedCount += 1;
+        } catch {
+          // Ignore transient send error.
+        }
       }
     }
 

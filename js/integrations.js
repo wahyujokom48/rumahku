@@ -736,21 +736,21 @@ export function parseTelegramMessageIntent(msg, stateContext) {
   }
 
   // 2a-2. Daily Meal & Calorie Log (also logs expense automatically if prices are mentioned, e.g. "makan ayam penyet 14 rb dan siomay 5rb")
-  const hasMealCue = /\b(sarapan|makan\s+pagi|makan\s+siang|makan\s+malam|ngemil|camilan|makan)\b/i.test(lower);
+  const hasMealCue = /\b(sarapan|makan\s+pagi|makan\s+siang|makan\s+malam|ngemil|camilan|snack|makan|minum|ngopi|ngeteh)\b/i.test(lower);
   const isTransferOrBill = /\b(transfer|kirim|setor|gaji|tagihan|listrik|wifi|bensin)\b/i.test(lower);
   if (hasMealCue && !isTransferOrBill && !/^\/?catat\b/i.test(lower)) {
     let slot = guessMealSlotByHour(getLocalHour(msgDateObj));
-    if (/\b(sarapan|makan\s+pagi)\b/i.test(lower)) slot = 'Sarapan';
-    else if (/\bmakan\s+siang\b/i.test(lower)) slot = 'Makan Siang';
-    else if (/\bmakan\s+malam\b/i.test(lower)) slot = 'Makan Malam';
-    else if (/\b(ngemil|camilan|snack)\b/i.test(lower)) slot = 'Camilan';
+    if (/\b(sarapan|makan\s+pagi|pagi)\b/i.test(lower)) slot = 'Sarapan';
+    else if (/\b(makan\s+siang|siang)\b/i.test(lower)) slot = 'Makan Siang';
+    else if (/\b(makan\s+malam|malam)\b/i.test(lower)) slot = 'Makan Malam';
+    else if (/\b(ngemil|camilan|snack|sore|minum|ngopi|ngeteh)\b/i.test(lower)) slot = 'Camilan';
 
     const moneyResult = extractIndonesianAmount(rawText);
     const baseTextForMenu = moneyResult ? moneyResult.strippedText : rawText;
 
     const menuClean = baseTextForMenu
-      .replace(/\b(pak\s+suami|bu\s+istri|suami|istri|anak|saya|aku|hari\s+ini|sudah|barusan|tadi|lagi|beli|jajan|habis)\b/gi, '')
-      .replace(/\b(sarapan|makan\s+pagi|makan\s+siang|makan\s+malam|ngemil|camilan|makan)\b/gi, '')
+      .replace(/\b(pak\s+suami|bu\s+istri|suami|istri|anak|saya|aku|hari\s+ini|sudah|barusan|tadi|lagi|beli|jajan|habis|pagi|siang|sore|malam|kemudian|lalu|terus|trus|dan)\b/gi, '')
+      .replace(/\b(sarapan|makan\s+pagi|makan\s+siang|makan\s+malam|ngemil|camilan|snack|makan|minum)\b/gi, '')
       .replace(/\b\d{2,4}\s*(?:kkal|kcal|kal|kalori)\b/gi, '')
       .replace(/\s+/g, ' ')
       .replace(/^[,.\-\s]+|[,.\-\s]+$/g, '')
@@ -1006,6 +1006,75 @@ export function parseTelegramMessageIntent(msg, stateContext) {
   }
 
   return null;
+}
+
+const SINGLE_MESSAGE_PREFIX_RE =
+  /^\/?(?:catatan|note|memori|memory|kenangan|momen|rencana\s+jalan|jalan-jalan|liburan|trip|goal|target|nabung|ubah|edit|koreksi|ganti|revisi|batal|batalkan|undo|rekap|cek|cari|panduan|bantuan|start|help|saya\s+(?:suami|istri)|siapa\s+saya|transfer|kirim|setor)\b/i;
+
+const ACTIVITY_VERB_LOOKAHEAD =
+  '(?:pagi|siang|sore|malam|sarapan|makan|minum|ngopi|ngeteh|ngemil|camilan|olahraga|workout|lari|jogging|joging|jalan|sepeda|gowes|gym|fitness|renang|badminton|futsal|yoga|senam|padel|beli|bayar|servis|service|sakit|kumat)';
+
+function splitCompoundTelegramClauses(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text || SINGLE_MESSAGE_PREFIX_RE.test(text)) return [text];
+
+  const separatorRe = new RegExp(
+    `(?:\\r?\\n+|\\s*;\\s*|(?:\\s*,\\s*|\\s+)(?:kemudian|lalu|terus|trus|setelah\\s+itu|habis\\s+itu|lanjut|selanjutnya)\\s+|\\s*,\\s*(?:dan\\s+)?(?=${ACTIVITY_VERB_LOOKAHEAD}\\b)|\\s+dan\\s+(?=${ACTIVITY_VERB_LOOKAHEAD}\\b))`,
+    'i'
+  );
+
+  const parts = text
+    .split(separatorRe)
+    .map((p) => p.replace(/^[,.\-\s]+|[,.\-\s]+$/g, '').trim())
+    .filter((p) => p.length >= 3);
+
+  return parts.length >= 2 ? parts : [text];
+}
+
+export function parseTelegramMessageIntents(msg, stateContext) {
+  if (!msg) return [];
+  const hasAttachment = Boolean(msg.document || (Array.isArray(msg.photo) && msg.photo.length > 0));
+  const rawText = (msg.text || msg.caption || '').trim();
+
+  if (hasAttachment || !rawText) {
+    const single = parseTelegramMessageIntent(msg, stateContext);
+    return single ? [single] : [];
+  }
+
+  const clauses = splitCompoundTelegramClauses(rawText);
+  if (clauses.length <= 1) {
+    const single = parseTelegramMessageIntent(msg, stateContext);
+    return single ? [single] : [];
+  }
+
+  const familyMembers = stateContext?.familyMembers || [];
+  const senderPocket = detectSenderPocket(msg, stateContext?.settings || {}, familyMembers);
+  const topLevelMember = detectMemberId(rawText, familyMembers, senderPocket);
+  const parsedIntents = [];
+
+  for (const clause of clauses) {
+    const subMsg = { ...msg, text: clause, caption: '' };
+    const intent = parseTelegramMessageIntent(subMsg, stateContext);
+    if (!intent || intent.kind === 'unrecognized') continue;
+
+    // Inherit top-level explicit member (e.g. "bu istri pagi jalan 2km, lalu minum teh") if clause didn't mention another member.
+    const hasExplicitMemberInClause = /\b(pak\s+suami|bu\s+istri|suami|istri|anak|ayah|bunda|mama|papa|ibu|bersama)\b/i.test(clause);
+    if (!hasExplicitMemberInClause && topLevelMember && topLevelMember !== senderPocket) {
+      if (intent.meal) intent.meal.memberId = topLevelMember;
+      if (intent.workout) intent.workout.memberId = topLevelMember;
+      if (intent.finance) intent.finance.memberId = topLevelMember;
+      if (intent.health) intent.health.memberId = topLevelMember;
+    }
+
+    parsedIntents.push(intent);
+  }
+
+  if (parsedIntents.length >= 2) {
+    return parsedIntents;
+  }
+
+  const fallbackSingle = parseTelegramMessageIntent(msg, stateContext);
+  return fallbackSingle ? [fallbackSingle] : [];
 }
 
 export async function fetchTelegramUpdatesRaw(botToken, lastUpdateId = 0) {

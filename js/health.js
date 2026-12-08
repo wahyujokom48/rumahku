@@ -47,7 +47,39 @@ const FOOD_CALORIE_TABLE = [
   ['yogurt', 130],
   ['kopi susu', 180],
   ['kopi', 40],
+  ['latte', 180],
+  ['cappuccino', 150],
+  ['americano', 15],
+  ['matcha', 190],
+  ['boba', 320],
   ['teh manis', 90],
+  ['es teh', 90],
+  ['jus', 140],
+  ['chicken teriyaki', 560],
+  ['beef teriyaki', 600],
+  ['teriyaki', 540],
+  ['udon', 480],
+  ['ramen', 550],
+  ['chicken katsu', 520],
+  ['katsu', 480],
+  ['sushi', 350],
+  ['bento', 550],
+  ['burger', 500],
+  ['pizza', 540],
+  ['pasta', 460],
+  ['spaghetti', 460],
+  ['steak', 580],
+  ['nasi campur', 520],
+  ['nasi box', 550],
+  ['rawon', 430],
+  ['gudeg', 480],
+  ['pempek', 380],
+  ['ketoprak', 420],
+  ['bubur kacang', 280],
+  ['roti bakar', 310],
+  ['croissant', 280],
+  ['donat', 260],
+  ['es krim', 210],
   ['gorengan', 160],
   ['martabak', 420],
   ['sate ayam', 360]
@@ -92,6 +124,8 @@ const GERD_FRIENDLY_IDEAS = [
   { name: 'Buah pepaya matang atau pisang ambon', slot: 'Camilan', note: 'Camilan sela untuk mencegah perut kosong terlalu lama.' }
 ];
 
+const SORTED_FOOD_CALORIE_TABLE = [...FOOD_CALORIE_TABLE].sort((a, b) => b[0].length - a[0].length);
+
 export function estimateIndonesianCalories(menuText) {
   const lower = String(menuText || '').toLowerCase();
   const explicitMatch = lower.match(/(\d{2,4})\s*(?:kkal|kcal|kal|kalori)\b/);
@@ -101,7 +135,7 @@ export function estimateIndonesianCalories(menuText) {
 
   let total = 0;
   const matchedKeys = [];
-  for (const [keyword, kcal] of FOOD_CALORIE_TABLE) {
+  for (const [keyword, kcal] of SORTED_FOOD_CALORIE_TABLE) {
     if (lower.includes(keyword) && !matchedKeys.some((k) => k.includes(keyword) || keyword.includes(k))) {
       total += kcal;
       matchedKeys.push(keyword);

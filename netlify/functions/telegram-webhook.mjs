@@ -1,6 +1,6 @@
 import {
   sendTelegramMessage,
-  parseTelegramMessageIntent,
+  parseTelegramMessageIntents,
   buildTelegramHelpReply,
   analyzeFinances,
   computePocketBalances,
@@ -538,8 +538,8 @@ export default async (req) => {
       }
     };
 
-    const intent = parseTelegramMessageIntent(msg, stateContext);
-    if (!intent) {
+    const intents = parseTelegramMessageIntents(msg, stateContext);
+    if (intents.length === 0) {
       return Response.json({ ok: true, ignored: true }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
@@ -554,54 +554,78 @@ export default async (req) => {
     const isAllowed =
       allowedSet.size === 0 ||
       allowedSet.has(incomingChatId) ||
-      intent.kind === 'claim_identity' ||
-      intent.kind === 'query_help';
+      intents.some((it) => it.kind === 'claim_identity' || it.kind === 'query_help');
 
     if (!isAllowed) {
       return Response.json({ ok: true, ignored: true }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
-    const isMutating = MUTATING_KINDS.has(intent.kind);
+    const hasMutating = intents.some((it) => MUTATING_KINDS.has(it.kind));
     let workingSnapshot = snapshot;
-    const replyBeforeMutate = intent.kind === 'undo_last' ? buildReplyForIntent(intent, snapshot) : '';
 
-    if (isMutating) {
+    if (hasMutating) {
       const { modified } = await enqueueInboxUpdate(store, update, true);
       if (!modified) {
         return Response.json({ ok: true, duplicate: true }, { headers: { 'Cache-Control': 'no-store' } });
       }
-
-      const applied = applyIntentToSnapshot(snapshot, intent, update.update_id);
-      if (applied.changed) {
-        workingSnapshot = await saveSnapshot(store, applied.nextSnapshot);
-      }
-
-      if (intent.kind === 'claim_identity' && intent.senderId) {
-        const nextAllowed = Array.from(new Set([...(config.allowedChatIds || []), intent.senderId, incomingChatId].filter(Boolean)));
-        await saveWebhookConfig(store, {
-          ...config,
-          allowedChatIds: nextAllowed,
-          tgHusbandUserId:
-            intent.role === 'husband'
-              ? intent.senderId
-              : config.tgHusbandUserId === intent.senderId
-              ? ''
-              : config.tgHusbandUserId,
-          tgWifeUserId:
-            intent.role === 'wife'
-              ? intent.senderId
-              : config.tgWifeUserId === intent.senderId
-              ? ''
-              : config.tgWifeUserId
-        });
-      }
     }
 
-    const replyChatId = intent.chatId || config.allowedChatIds?.[0] || '';
-    const baseReplyText = replyBeforeMutate || buildReplyForIntent(intent, workingSnapshot);
+    const replyParts = [];
+    let snapshotDirty = false;
+    for (let idx = 0; idx < intents.length; idx += 1) {
+      const intent = intents[idx];
+      const isMutating = MUTATING_KINDS.has(intent.kind);
+      const replyBeforeMutate = intent.kind === 'undo_last' ? buildReplyForIntent(intent, workingSnapshot) : '';
+
+      if (isMutating) {
+        const suffixId = intents.length > 1 ? `${update.update_id}-${idx + 1}` : update.update_id;
+        const applied = applyIntentToSnapshot(workingSnapshot, intent, suffixId);
+        if (applied.changed) {
+          workingSnapshot = applied.nextSnapshot;
+          snapshotDirty = true;
+        }
+
+        if (intent.kind === 'claim_identity' && intent.senderId) {
+          const nextAllowed = Array.from(new Set([...(config.allowedChatIds || []), intent.senderId, incomingChatId].filter(Boolean)));
+          await saveWebhookConfig(store, {
+            ...config,
+            allowedChatIds: nextAllowed,
+            tgHusbandUserId:
+              intent.role === 'husband'
+                ? intent.senderId
+                : config.tgHusbandUserId === intent.senderId
+                ? ''
+                : config.tgHusbandUserId,
+            tgWifeUserId:
+              intent.role === 'wife'
+                ? intent.senderId
+                : config.tgWifeUserId === intent.senderId
+                ? ''
+                : config.tgWifeUserId
+          });
+        }
+      }
+
+      const part = replyBeforeMutate || buildReplyForIntent(intent, workingSnapshot);
+      if (part) replyParts.push(part);
+    }
+
+    if (snapshotDirty) {
+      workingSnapshot = await saveSnapshot(store, workingSnapshot);
+    }
+
+    const replyChatId = intents[0]?.chatId || config.allowedChatIds?.[0] || '';
+    const baseReplyText =
+      replyParts.length > 1
+        ? `Tercatat ${replyParts.length} aktivitas sekaligus:\n${replyParts.map((p, i) => `${i + 1}. ${p}`).join('\n')}`
+        : replyParts[0] || '';
     const shouldAppendEditHint =
-      isMutating &&
-      !['claim_identity', 'undo_last', 'edit_last', 'update_body_metrics'].includes(intent.kind);
+      hasMutating &&
+      intents.some(
+        (it) =>
+          MUTATING_KINDS.has(it.kind) &&
+          !['claim_identity', 'undo_last', 'edit_last', 'update_body_metrics'].includes(it.kind)
+      );
     const replyText = baseReplyText
       ? `${baseReplyText}${shouldAppendEditHint ? EDIT_HINT_FOOTER : ''}`
       : '';
@@ -614,7 +638,7 @@ export default async (req) => {
     }
 
     return Response.json(
-      { ok: true, kind: intent.kind, queued: isMutating },
+      { ok: true, kind: intents.length > 1 ? 'multi' : intents[0].kind, count: intents.length, queued: hasMutating },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (err) {

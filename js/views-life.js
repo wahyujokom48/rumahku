@@ -789,6 +789,9 @@ export function renderKesehatanMakanView(state) {
         </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="#keluarga" class="btn btn-ghost btn-compact">
+          <span>Atur BB/TB &amp; Kalori</span>
+        </a>
         <button type="button" class="btn btn-secondary btn-compact" data-action="open-health-modal">
           ${getIcon('medical', 16)}
           <span>+ Catat Kesehatan</span>
@@ -864,6 +867,7 @@ export function renderKesehatanMakanView(state) {
                            ${row.caloriePct}% target · ${row.remainingCalories >= 0 ? `sisa ${row.remainingCalories.toLocaleString('id-ID')} kkal` : `lebih ${Math.abs(row.remainingCalories).toLocaleString('id-ID')} kkal`}
                            ${row.burnedCalories > 0 ? ` · bakar olahraga ${row.burnedCalories} kkal` : ''}
                            · air ~${profile.waterGlasses} gelas/hari
+                           · <button type="button" class="text-action-btn" data-action="edit-family" data-family-id="${escapeHtml(row.member.id)}">Ubah BB/TB</button>
                          </span>`
                       : `<span class="field-hint">
                            ${row.burnedCalories > 0 ? `Bakar olahraga ${row.burnedCalories} kkal · ` : ''}

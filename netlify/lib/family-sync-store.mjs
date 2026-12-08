@@ -20,8 +20,13 @@ export const SYNC_STORE_KEYS = [
 ];
 
 const SHARED_SETTING_KEYS = [
+  'driveClientId',
   'driveFolderName',
+  'driveFolderId',
   'financeSheetId',
+  'autoSyncDrive',
+  'tgAutoDrive',
+  'tgAutoSheet',
   'tgHusbandUserId',
   'tgWifeUserId',
   'remMealEnabled',

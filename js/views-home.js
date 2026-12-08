@@ -508,7 +508,12 @@ export function renderBerandaView(state) {
                 : ' kkal';
               return `
                 <div class="summary-tile">
-                  <span class="summary-label">${escapeHtml(row.member.name)}</span>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <span class="summary-label">${escapeHtml(row.member.name)}</span>
+                    <button type="button" class="text-action-btn" data-action="edit-family" data-family-id="${escapeHtml(row.member.id)}" style="font-size:0.75rem;">
+                      ${row.targetCalories > 0 ? `${row.calorieProfile.weightKg}kg/${row.calorieProfile.heightCm}cm` : 'Atur BB/TB'}
+                    </button>
+                  </div>
                   <span class="summary-value" style="font-size:1.05rem;">~${row.totalCalories.toLocaleString('id-ID')}${targetPart}</span>
                   <span class="field-hint">${row.meals.length}x makan${row.lastMealTime ? ` · terakhir ${escapeHtml(row.lastMealTime)}` : ' · belum makan'}</span>
                 </div>

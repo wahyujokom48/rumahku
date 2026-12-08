@@ -414,9 +414,14 @@ export async function exportVaultCatalog(includeLocalFiles = false) {
     maintenance,
     workouts,
     settings: {
+      driveClientId: settings.driveClientId || '',
       driveFolderName: settings.driveFolderName || 'RUMAHKU - Dokumen Pribadi',
+      driveFolderId: settings.driveFolderId || '',
       privacyMaskDefault: Boolean(settings.privacyMaskDefault),
       financeSheetId: settings.financeSheetId || '',
+      autoSyncDrive: Boolean(settings.autoSyncDrive),
+      tgAutoDrive: settings.tgAutoDrive !== false,
+      tgAutoSheet: settings.tgAutoSheet !== false,
       tgHusbandUserId: settings.tgHusbandUserId || '',
       tgWifeUserId: settings.tgWifeUserId || '',
       remMealEnabled: settings.remMealEnabled !== false,
@@ -499,8 +504,13 @@ export async function applyRemoteCloudCatalog(remoteCatalog) {
   if (remoteCatalog.settings && typeof remoteCatalog.settings === 'object') {
     const currentSettings = await getSettings();
     const sharedKeys = [
+      'driveClientId',
       'driveFolderName',
+      'driveFolderId',
       'financeSheetId',
+      'autoSyncDrive',
+      'tgAutoDrive',
+      'tgAutoSheet',
       'tgHusbandUserId',
       'tgWifeUserId',
       'remMealEnabled',

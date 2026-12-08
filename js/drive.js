@@ -78,7 +78,7 @@ function loadGoogleIdentityScript() {
   return gisLoaderPromise;
 }
 
-export async function connectGoogleDrive(clientId) {
+export async function connectGoogleDrive(clientId, options = {}) {
   const trimmedId = String(clientId || '').trim();
   if (!trimmedId) {
     throw new Error('Masukkan Google OAuth Client ID terlebih dahulu.');
@@ -86,10 +86,14 @@ export async function connectGoogleDrive(clientId) {
 
   await loadGoogleIdentityScript();
 
+  const silent = Boolean(options.silent);
+  const hint = String(options.hint || '').trim();
+
   const tokenData = await new Promise((resolve, reject) => {
     const tokenClient = window.google.accounts.oauth2.initTokenClient({
       client_id: trimmedId,
       scope: DRIVE_SCOPE,
+      hint: hint || undefined,
       callback: (response) => {
         if (response.error) {
           reject(new Error(response.error_description || response.error));
@@ -101,7 +105,7 @@ export async function connectGoogleDrive(clientId) {
         reject(new Error(err?.message || 'Otorisasi Google Drive dibatalkan.'));
       }
     });
-    tokenClient.requestAccessToken({ prompt: 'consent' });
+    tokenClient.requestAccessToken({ prompt: silent ? '' : 'consent' });
   });
 
   const aboutRes = await fetch(

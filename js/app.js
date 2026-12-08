@@ -2380,8 +2380,82 @@ async function pullCloudSync({ force = false, silent = true, rerender = true } =
   }
 }
 
+function persistDriveSession(session) {
+  try {
+    if (!session?.accessToken) {
+      localStorage.removeItem('rumahku-drive-session');
+      return;
+    }
+    localStorage.setItem(
+      'rumahku-drive-session',
+      JSON.stringify({
+        accessToken: session.accessToken,
+        expiresAt: Number(session.expiresAt || 0),
+        user: session.user || null
+      })
+    );
+  } catch {
+    // Ignore storage quota / private mode errors.
+  }
+}
+
+function restorePersistedDriveSession() {
+  try {
+    const raw = localStorage.getItem('rumahku-drive-session');
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    if (parsed?.accessToken && Number(parsed.expiresAt || 0) > Date.now() + 60000) {
+      state.driveSession = {
+        connected: true,
+        accessToken: parsed.accessToken,
+        expiresAt: Number(parsed.expiresAt),
+        user: parsed.user || null
+      };
+      return true;
+    }
+    localStorage.removeItem('rumahku-drive-session');
+  } catch {
+    // Ignore corrupt localStorage entry.
+  }
+  return false;
+}
+
+async function trySilentDriveReconnect() {
+  if (isGoogleDriveReady()) return true;
+  const clientId = String(state.settings.driveClientId || '').trim();
+  const hintEmail = String(state.settings.driveLastEmail || '').trim();
+  if (!clientId || !hintEmail) return false;
+
+  try {
+    const session = await connectGoogleDrive(clientId, { silent: true, hint: hintEmail });
+    state.driveSession = { connected: true, ...session };
+    persistDriveSession(session);
+    updateDriveStatusBadge();
+    if (state.settings.autoSyncDrive) {
+      performSmartMergeWithDrive().catch(() => {});
+    }
+    return true;
+  } catch {
+    // Silent refresh requires prior browser session; fail quietly without interrupting user.
+    return false;
+  }
+}
+
+let driveAutoSyncTimerId = null;
+function scheduleDriveAutoSync(delayMs = 4500) {
+  if (!isGoogleDriveReady() || !state.settings.autoSyncDrive) return;
+  if (driveAutoSyncTimerId) clearTimeout(driveAutoSyncTimerId);
+  driveAutoSyncTimerId = setTimeout(() => {
+    driveAutoSyncTimerId = null;
+    if (!state.isLocked && isGoogleDriveReady() && state.settings.autoSyncDrive) {
+      performSmartMergeWithDrive().catch(() => {});
+    }
+  }, delayMs);
+}
+
 function scheduleCloudSync(delayMs = 900) {
   state.cloudSync.dirty = true;
+  scheduleDriveAutoSync();
   if (state.cloudSync.available === false) return;
   if (state.cloudSync.debounceTimerId) {
     clearTimeout(state.cloudSync.debounceTimerId);
@@ -5372,9 +5446,15 @@ function bindGlobalEvents() {
 
         const session = await connectGoogleDrive(clientId);
         state.driveSession = { connected: true, ...session };
+        persistDriveSession(session);
+        if (session.user?.emailAddress) {
+          state.settings.driveLastEmail = session.user.emailAddress;
+          await saveSetting('driveLastEmail', session.user.emailAddress);
+        }
         const folderId = await ensureVaultFolder(session.accessToken, folderName);
         state.settings.driveFolderId = folderId;
         await saveSetting('driveFolderId', folderId);
+        scheduleCloudSync(300);
 
         if (autoSyncDrive) {
           await performSmartMergeWithDrive();
@@ -5685,7 +5765,8 @@ function bindGlobalEvents() {
       await saveSetting('driveFolderName', folderName);
       await saveSetting('financeSheetId', financeSheetId);
       await saveSetting('autoSyncDrive', autoSyncDrive);
-      showToast('Konfigurasi Google Drive & Sheets disimpan.');
+      scheduleCloudSync(300);
+      showToast('Konfigurasi Google Drive & Sheets disimpan & disinkronkan.');
       return;
     }
 
@@ -5981,6 +6062,7 @@ async function bootstrapApp() {
     state.maskNumbers = state.settings.privacyMaskDefault !== false;
     updateMaskButton();
     updatePrivateButton();
+    restorePersistedDriveSession();
     updateDriveStatusBadge();
 
     if (state.settings.pinHash) {
@@ -6001,8 +6083,9 @@ async function bootstrapApp() {
     syncReminderTimer();
     syncCloudTimer();
     if (!state.isLocked) {
-      await pullCloudSync({ force: true, silent: true, rerender: true }).catch(() => {});
+      await pushCloudSync({ silent: true, rerender: true }).catch(() => {});
       await handlePullTelegram(true).catch(() => {});
+      trySilentDriveReconnect().catch(() => {});
     }
     if (state.settings.telegramBotToken && !state.isLocked) {
       checkAndSendAutoReminders(false).catch(() => {});

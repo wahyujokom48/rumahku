@@ -1,13 +1,14 @@
 import { getIcon } from './icons.js';
 import { maskDocumentNumber } from './crypto.js';
-import { analyzeDailyMeals, analyzeMonthlyHealth } from './health.js';
+import { analyzeDailyMeals, analyzeMonthlyHealth, computeMemberCalorieProfile } from './health.js';
 import { computeMaintenanceStatus } from './maintenance.js';
 import { analyzeWorkouts } from './workout.js';
 import {
   escapeHtml,
   formatDateId,
   formatCurrencyIdr,
-  getExpiryStatus
+  getExpiryStatus,
+  getLocalDateIso
 } from './utils.js';
 
 export function getRoomById(state, roomId) {
@@ -221,9 +222,10 @@ export function renderBerandaView(state) {
     })
     .sort((a, b) => (a.expiryDate || '').localeCompare(b.expiryDate || ''));
 
-  const currentMonth = new Date().toISOString().slice(0, 7);
+  const todayIso = getLocalDateIso();
+  const currentMonth = todayIso.slice(0, 7);
   const currentYear = currentMonth.slice(0, 4);
-  const todayMmDd = new Date().toISOString().slice(5, 10);
+  const todayMmDd = todayIso.slice(5, 10);
 
   const monthEntries = state.finances.filter(
     (f) => (f.date || '').startsWith(currentMonth) && matchMember(f.memberId || 'all')
@@ -253,8 +255,7 @@ export function renderBerandaView(state) {
     (n) => (state.showPrivate || !n.isPrivate) && matchMember(n.memberId || 'all')
   ).length;
 
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const mealAnalysis = analyzeDailyMeals(state.meals || [], state.familyMembers, todayIso);
+  const mealAnalysis = analyzeDailyMeals(state.meals || [], state.familyMembers, todayIso, state.workouts || []);
   const healthAnalysis = analyzeMonthlyHealth(state.healthLogs || [], state.familyMembers, currentMonth);
   const workoutAnalysis = analyzeWorkouts(
     (state.workouts || []).filter((w) => matchMember(w.memberId || 'all')),
@@ -262,6 +263,14 @@ export function renderBerandaView(state) {
     currentMonth
   );
   const gerdPriorityAlert = mealAnalysis.anyMissedAlerts.find((r) => r.isGerdPriority) || mealAnalysis.anyMissedAlerts[0] || null;
+
+  const todayFinances = state.finances.filter((f) => f.date === todayIso && matchMember(f.memberId || 'all'));
+  const todayExpense = todayFinances.filter((f) => f.type === 'expense').reduce((s, x) => s + Number(x.amount || 0), 0);
+  const todayWorkouts = (state.workouts || []).filter((w) => w.date === todayIso && matchMember(w.memberId || 'all'));
+  const todayWorkoutMinutes = todayWorkouts.reduce((s, w) => s + Number(w.durationMinutes || 0), 0);
+  const lastSyncLabel = state.cloudSync?.lastSyncedAt
+    ? new Date(state.cloudSync.lastSyncedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+    : '';
 
   const urgentMaintenance = (state.maintenance || []).filter((item) => {
     const st = computeMaintenanceStatus(item);
@@ -467,6 +476,53 @@ export function renderBerandaView(state) {
       `
         : ''
     }
+
+    <section class="section-block" aria-labelledby="heading-daily-recap">
+      <div class="panel-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+          <div>
+            <h2 id="heading-daily-recap" style="font-size:1.08rem;">Rekap Hari Ini · ${formatDateId(todayIso)}</h2>
+            <p class="section-sub">
+              ${
+                state.cloudSync?.available === true
+                  ? `Sinkron otomatis antar perangkat aktif${lastSyncLabel ? ` · pembaruan terakhir ${lastSyncLabel}` : ''}`
+                  : 'Ringkasan langsung makan, target kalori, olahraga, dan pengeluaran hari ini.'
+              }
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-ghost btn-compact" data-action="sync-cloud-now">
+              ${getIcon('cloud', 15)} Sinkron Sekarang
+            </button>
+            <button type="button" class="btn btn-secondary btn-compact" data-action="send-daily-summary-telegram">
+              Kirim Rekap Harian
+            </button>
+          </div>
+        </div>
+        <div class="summary-strip" style="margin-top:12px;">
+          ${mealAnalysis.perMember
+            .filter((row) => matchMember(row.member.id))
+            .map((row) => {
+              const targetPart = row.targetCalories > 0
+                ? ` / ${row.targetCalories.toLocaleString('id-ID')} kkal (${row.caloriePct}%)`
+                : ' kkal';
+              return `
+                <div class="summary-tile">
+                  <span class="summary-label">${escapeHtml(row.member.name)}</span>
+                  <span class="summary-value" style="font-size:1.05rem;">~${row.totalCalories.toLocaleString('id-ID')}${targetPart}</span>
+                  <span class="field-hint">${row.meals.length}x makan${row.lastMealTime ? ` · terakhir ${escapeHtml(row.lastMealTime)}` : ' · belum makan'}</span>
+                </div>
+              `;
+            })
+            .join('')}
+          <div class="summary-tile">
+            <span class="summary-label">Aktivitas &amp; Kas Hari Ini</span>
+            <span class="summary-value" style="font-size:1.05rem;">${todayWorkouts.length > 0 ? `${todayWorkoutMinutes} mnt olahraga` : 'Belum olahraga'}</span>
+            <span class="field-hint">Pengeluaran hari ini: ${formatCurrencyIdr(todayExpense)} (${todayFinances.length} transaksi)</span>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <section class="section-block" aria-labelledby="heading-life-hub">
       <div class="section-head">
@@ -949,6 +1005,7 @@ export function renderKeluargaSiagaView(state) {
         ${state.familyMembers
           .map((member) => {
             const docCount = state.documents.filter((d) => d.ownerId === member.id).length;
+            const calProfile = computeMemberCalorieProfile(member);
             return `
               <article class="doc-card">
                 <div class="doc-card-head">
@@ -958,8 +1015,19 @@ export function renderKeluargaSiagaView(state) {
                 <div class="doc-badges">
                   ${member.bloodType ? `<span class="status-tag tag-danger">Gol. Darah ${escapeHtml(member.bloodType)}</span>` : ''}
                   ${member.birthdate ? `<span class="status-tag tag-neutral">Lahir ${formatDateId(member.birthdate)}</span>` : ''}
+                  ${
+                    calProfile
+                      ? `<span class="status-tag ${calProfile.bmiTagClass}">${calProfile.weightKg} kg / ${calProfile.heightCm} cm · IMT ${calProfile.bmi}</span>
+                         <span class="status-tag tag-accent">Target ${calProfile.targetCalories.toLocaleString('id-ID')} kkal/hari</span>`
+                      : ''
+                  }
                   <span class="status-tag tag-neutral">${docCount} dokumen</span>
                 </div>
+                ${
+                  calProfile
+                    ? `<p class="field-hint" style="margin:0;">BMR ${calProfile.bmr.toLocaleString('id-ID')} · TDEE ${calProfile.tdee.toLocaleString('id-ID')} kkal · Air ~${calProfile.waterGlasses} gelas/hari (${escapeHtml(calProfile.goalLabel)})</p>`
+                    : ''
+                }
                 ${member.emergencyNote ? `<p class="section-sub">${escapeHtml(member.emergencyNote)}</p>` : '<p class="section-sub">Belum ada catatan medis/darurat.</p>'}
                 <div class="doc-card-foot">
                   <button type="button" class="btn btn-secondary btn-compact" data-action="edit-family" data-family-id="${escapeHtml(member.id)}">Ubah Profil</button>
@@ -1227,6 +1295,23 @@ export function renderPengaturanView(state) {
               <div class="field">
                 <label for="setting-rem-dinner">Jam Makan Malam</label>
                 <input id="setting-rem-dinner" type="time" value="${escapeHtml(state.settings.remDinnerTime || '19:30')}">
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="field">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="setting-rem-workout-enabled" ${state.settings.remWorkoutEnabled !== false ? 'checked' : ''}>
+                  <span>Pengingat aktivitas / olahraga (bila belum aktif 2 hari)</span>
+                </label>
+                <input id="setting-rem-workout-time" type="time" value="${escapeHtml(state.settings.remWorkoutTime || '17:00')}" aria-label="Jam pengingat olahraga">
+              </div>
+              <div class="field">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="setting-rem-daily-summary-enabled" ${state.settings.remDailySummaryEnabled !== false ? 'checked' : ''}>
+                  <span>Rekap harian lengkap (makan, kalori, olahraga &amp; kas)</span>
+                </label>
+                <input id="setting-rem-daily-summary-time" type="time" value="${escapeHtml(state.settings.remDailySummaryTime || '21:00')}" aria-label="Jam rekap harian lengkap">
               </div>
             </div>
 

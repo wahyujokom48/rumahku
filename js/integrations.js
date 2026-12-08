@@ -1,4 +1,4 @@
-import { formatCurrencyIdr, formatDateId } from './utils.js';
+import { formatCurrencyIdr, formatDateId, getLocalDateIso, getLocalTimeHm, getLocalHour } from './utils.js';
 import {
   estimateIndonesianCalories,
   detectGerdTriggers,
@@ -540,9 +540,8 @@ export function classifyAttachmentFromText(caption, fileName, rooms = [], family
 
 export function parseTelegramMessageIntent(msg, stateContext) {
   const rawText = (msg.text || msg.caption || '').trim();
-  const dateIso = msg.date
-    ? new Date(msg.date * 1000).toISOString().slice(0, 10)
-    : new Date().toISOString().slice(0, 10);
+  const msgDateObj = msg.date ? new Date(msg.date * 1000) : new Date();
+  const dateIso = getLocalDateIso(msgDateObj);
   const chatId = msg.chat?.id ? String(msg.chat.id) : '';
   const rooms = stateContext?.rooms || [];
   const familyMembers = stateContext?.familyMembers || [];
@@ -558,9 +557,7 @@ export function parseTelegramMessageIntent(msg, stateContext) {
     const fileId = docAttachment ? docAttachment.file_id : largestPhoto.file_id;
     const fileName = docAttachment?.file_name || `foto-telegram-${dateIso}.jpg`;
     const mimeType = docAttachment?.mime_type || 'image/jpeg';
-    const timeStr = msg.date
-      ? new Date(msg.date * 1000).toTimeString().slice(0, 5)
-      : new Date().toTimeString().slice(0, 5);
+    const timeStr = getLocalTimeHm(msgDateObj);
     const classification = classifyAttachmentFromText(rawText, fileName, rooms, familyMembers, senderPocket);
     return {
       kind:
@@ -604,6 +601,10 @@ export function parseTelegramMessageIntent(msg, stateContext) {
   }
 
   // 2. Interactive queries that the Bot answers back in Telegram
+  if (/^\/?(?:rekap\s+harian|ringkasan\s+hari\s+ini|laporan\s+harian|rekap\s+lengkap)\b/i.test(lower)) {
+    return { kind: 'query_daily_summary', chatId };
+  }
+
   if (/^\/?(?:cek\s+makan|rekap\s+makan|kalori(\s+hari\s+ini)?)\b/i.test(lower)) {
     return { kind: 'query_meals', chatId };
   }
@@ -678,7 +679,7 @@ export function parseTelegramMessageIntent(msg, stateContext) {
   const hasMealCue = /\b(sarapan|makan\s+pagi|makan\s+siang|makan\s+malam|ngemil|camilan|makan)\b/i.test(lower);
   const isTransferOrBill = /\b(transfer|kirim|setor|gaji|tagihan|listrik|wifi|bensin)\b/i.test(lower);
   if (hasMealCue && !isTransferOrBill && !/^\/?catat\b/i.test(lower)) {
-    let slot = guessMealSlotByHour(msg.date ? new Date(msg.date * 1000).getHours() : new Date().getHours());
+    let slot = guessMealSlotByHour(getLocalHour(msgDateObj));
     if (/\b(sarapan|makan\s+pagi)\b/i.test(lower)) slot = 'Sarapan';
     else if (/\bmakan\s+siang\b/i.test(lower)) slot = 'Makan Siang';
     else if (/\bmakan\s+malam\b/i.test(lower)) slot = 'Makan Malam';
@@ -697,9 +698,7 @@ export function parseTelegramMessageIntent(msg, stateContext) {
 
     const est = estimateIndonesianCalories(menuClean);
     const triggers = detectGerdTriggers(menuClean);
-    const timeStr = msg.date
-      ? new Date(msg.date * 1000).toTimeString().slice(0, 5)
-      : new Date().toTimeString().slice(0, 5);
+    const timeStr = getLocalTimeHm(msgDateObj);
 
     return {
       kind: 'add_meal',
@@ -793,9 +792,7 @@ export function parseTelegramMessageIntent(msg, stateContext) {
     !/^\/?catat\b/i.test(lower)
   ) {
     const parsedWorkout = parseWorkoutText(rawText, dateIso);
-    const timeStr = msg.date
-      ? new Date(msg.date * 1000).toTimeString().slice(0, 5)
-      : new Date().toTimeString().slice(0, 5);
+    const timeStr = getLocalTimeHm(msgDateObj);
     return {
       kind: 'add_workout',
       chatId,

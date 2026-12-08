@@ -11,7 +11,8 @@ import {
   suggestMealVariety,
   buildMealsSummaryText,
   analyzeMonthlyHealth,
-  buildHealthSummaryText
+  buildHealthSummaryText,
+  buildDailyFullSummaryText
 } from '../../js/health.js';
 import {
   computeNextSchedule,
@@ -23,7 +24,7 @@ import {
   analyzeWorkouts,
   buildWorkoutSummaryText
 } from '../../js/workout.js';
-import { formatCurrencyIdr, formatDateId } from '../../js/utils.js';
+import { formatCurrencyIdr, formatDateId, getLocalDateIso } from '../../js/utils.js';
 import {
   getTelegramStore,
   getWebhookConfig,
@@ -88,15 +89,27 @@ function buildReplyForIntent(intent, snapshot) {
   }
 
   if (intent.kind === 'query_rekap') {
-    const monthStr = new Date().toISOString().slice(0, 7);
+    const monthStr = getLocalDateIso().slice(0, 7);
     const analysis = analyzeFinances(snapshot.finances, snapshot.bills, snapshot.goals, monthStr);
     const pockets = computePocketBalances(snapshot.finances, familyMembers, monthStr);
     return buildFinanceSummaryText(analysis, snapshot.goals, pockets);
   }
 
+  if (intent.kind === 'query_daily_summary') {
+    const todayIso = getLocalDateIso();
+    return buildDailyFullSummaryText({
+      dateIso: todayIso,
+      meals: snapshot.meals,
+      workouts: snapshot.workouts,
+      finances: snapshot.finances,
+      healthLogs: snapshot.healthLogs,
+      familyMembers
+    });
+  }
+
   if (intent.kind === 'query_meals') {
-    const todayIso = new Date().toISOString().slice(0, 10);
-    const mealAnalysis = analyzeDailyMeals(snapshot.meals, familyMembers, todayIso);
+    const todayIso = getLocalDateIso();
+    const mealAnalysis = analyzeDailyMeals(snapshot.meals, familyMembers, todayIso, snapshot.workouts || []);
     const variety = suggestMealVariety(snapshot.meals);
     return buildMealsSummaryText(mealAnalysis, variety);
   }
@@ -116,7 +129,7 @@ function buildReplyForIntent(intent, snapshot) {
   }
 
   if (intent.kind === 'query_health') {
-    const monthStr = new Date().toISOString().slice(0, 7);
+    const monthStr = getLocalDateIso().slice(0, 7);
     const healthAnalysis = analyzeMonthlyHealth(snapshot.healthLogs, familyMembers, monthStr);
     return buildHealthSummaryText(healthAnalysis);
   }
@@ -126,13 +139,13 @@ function buildReplyForIntent(intent, snapshot) {
   }
 
   if (intent.kind === 'query_workouts') {
-    const monthStr = new Date().toISOString().slice(0, 7);
+    const monthStr = getLocalDateIso().slice(0, 7);
     const analysis = analyzeWorkouts(snapshot.workouts, familyMembers, monthStr);
     return buildWorkoutSummaryText(analysis);
   }
 
   if (intent.kind === 'query_bills') {
-    const curMonth = new Date().toISOString().slice(0, 7);
+    const curMonth = getLocalDateIso().slice(0, 7);
     const curYear = curMonth.slice(0, 4);
     if (!snapshot.bills || snapshot.bills.length === 0) {
       return 'Belum ada tagihan rutin yang tersinkron di RUMAHKU.';

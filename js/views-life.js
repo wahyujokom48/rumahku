@@ -13,7 +13,7 @@ import {
   WORKOUT_TYPE_LABELS,
   analyzeWorkouts
 } from './workout.js';
-import { escapeHtml, formatDateId, formatCurrencyIdr } from './utils.js';
+import { escapeHtml, formatDateId, formatCurrencyIdr, getLocalDateIso } from './utils.js';
 
 function getPocketLabel(state, memberId) {
   if (!memberId || memberId === 'all') return 'Kas Bersama';
@@ -22,7 +22,7 @@ function getPocketLabel(state, memberId) {
 
 export function renderKeuanganView(state) {
   const activeTab = state.financeTab || 'transaksi';
-  const monthFilter = state.financeMonth || new Date().toISOString().slice(0, 7);
+  const monthFilter = state.financeMonth || getLocalDateIso().slice(0, 7);
   const memberFilter = state.financeMember || 'all_pockets';
   const currentYear = monthFilter.slice(0, 4);
 
@@ -768,10 +768,10 @@ const HEALTH_SEVERITY_LABELS = {
 
 export function renderKesehatanMakanView(state) {
   const activeTab = state.healthTab || 'makan';
-  const dateIso = state.mealDate || new Date().toISOString().slice(0, 10);
-  const monthStr = state.healthMonth || new Date().toISOString().slice(0, 7);
+  const dateIso = state.mealDate || getLocalDateIso();
+  const monthStr = state.healthMonth || getLocalDateIso().slice(0, 7);
 
-  const mealAnalysis = analyzeDailyMeals(state.meals, state.familyMembers, dateIso);
+  const mealAnalysis = analyzeDailyMeals(state.meals, state.familyMembers, dateIso, state.workouts || []);
   const variety = suggestMealVariety(state.meals);
   const healthAnalysis = analyzeMonthlyHealth(state.healthLogs, state.familyMembers, monthStr);
 
@@ -835,13 +835,41 @@ export function renderKesehatanMakanView(state) {
             .map((row) => {
               const hasAlert = row.alerts.length > 0;
               const hasTrigger = row.gerdWarnings.length > 0;
+              const profile = row.calorieProfile;
+              const pctClamped = Math.min(100, Math.max(0, row.caloriePct || 0));
+              const barColor =
+                row.caloriePct > 105
+                  ? 'var(--danger)'
+                  : row.caloriePct >= 55
+                  ? 'var(--safe, #2f7d4d)'
+                  : 'var(--accent)';
               return `
                 <div class="summary-tile" style="${hasAlert && row.isGerdPriority ? 'border-color:var(--danger);' : ''}">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                     <span class="summary-label">${escapeHtml(row.member.name)}</span>
-                    ${row.isGerdPriority ? `<span class="status-tag tag-warn">Prioritas GERD</span>` : ''}
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                      ${profile ? `<span class="status-tag ${profile.bmiTagClass}">IMT ${profile.bmi} (${profile.bmiCategory})</span>` : ''}
+                      ${row.isGerdPriority ? `<span class="status-tag tag-warn">Prioritas GERD</span>` : ''}
+                    </div>
                   </div>
-                  <span class="summary-value">~${row.totalCalories} kkal</span>
+                  <span class="summary-value">
+                    ~${row.totalCalories.toLocaleString('id-ID')}${row.targetCalories > 0 ? ` <small style="font-size:0.75rem;font-weight:500;color:var(--ink-muted);">/ ${row.targetCalories.toLocaleString('id-ID')} kkal</small>` : ' kkal'}
+                  </span>
+                  ${
+                    row.targetCalories > 0
+                      ? `<div class="progress-track" style="margin:6px 0 4px;" aria-label="Pemenuhan kalori ${row.caloriePct} persen">
+                           <div class="progress-fill" style="width:${pctClamped}%;background:${barColor};"></div>
+                         </div>
+                         <span class="field-hint">
+                           ${row.caloriePct}% target · ${row.remainingCalories >= 0 ? `sisa ${row.remainingCalories.toLocaleString('id-ID')} kkal` : `lebih ${Math.abs(row.remainingCalories).toLocaleString('id-ID')} kkal`}
+                           ${row.burnedCalories > 0 ? ` · bakar olahraga ${row.burnedCalories} kkal` : ''}
+                           · air ~${profile.waterGlasses} gelas/hari
+                         </span>`
+                      : `<span class="field-hint">
+                           ${row.burnedCalories > 0 ? `Bakar olahraga ${row.burnedCalories} kkal · ` : ''}
+                           <button type="button" class="text-action-btn" data-action="edit-family" data-family-id="${escapeHtml(row.member.id)}">Isi BB/TB untuk target kalori</button>
+                         </span>`
+                  }
                   <span class="field-hint">${row.meals.length}x makan${row.lastMealTime ? ` · terakhir ${escapeHtml(row.lastMealTime)}` : ' · belum tercatat'}</span>
                   ${
                     hasAlert

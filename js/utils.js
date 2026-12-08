@@ -7,6 +7,71 @@ export function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+function resolveDefaultTimeZone() {
+  if (typeof window !== 'undefined') return null;
+  try {
+    if (typeof Netlify !== 'undefined' && Netlify?.env?.get) {
+      return (Netlify.env.get('RUMAHKU_TIMEZONE') || '').trim() || 'Asia/Jakarta';
+    }
+  } catch {
+    // Fallback below.
+  }
+  return (typeof process !== 'undefined' && process?.env?.RUMAHKU_TIMEZONE) || 'Asia/Jakarta';
+}
+
+export function getLocalDateIso(dateInput = new Date(), timeZone = resolveDefaultTimeZone()) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '';
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(d);
+      const y = parts.find((p) => p.type === 'year')?.value;
+      const m = parts.find((p) => p.type === 'month')?.value;
+      const day = parts.find((p) => p.type === 'day')?.value;
+      if (y && m && day) return `${y}-${m}-${day}`;
+    } catch {
+      // Fallback to local clock below.
+    }
+  }
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getLocalTimeHm(dateInput = new Date(), timeZone = resolveDefaultTimeZone()) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '00:00';
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone,
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).formatToParts(d);
+      const h = parts.find((p) => p.type === 'hour')?.value;
+      const min = parts.find((p) => p.type === 'minute')?.value;
+      if (h && min) return `${h === '24' ? '00' : h}:${min}`;
+    } catch {
+      // Fallback to local clock below.
+    }
+  }
+  const h = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${h}:${min}`;
+}
+
+export function getLocalHour(dateInput = new Date(), timeZone = resolveDefaultTimeZone()) {
+  const hm = getLocalTimeHm(dateInput, timeZone);
+  return Number(hm.slice(0, 2)) || 0;
+}
+
 export function formatDateId(isoDate) {
   if (!isoDate) return 'Tidak diatur';
   const parsed = new Date(`${isoDate}T00:00:00`);

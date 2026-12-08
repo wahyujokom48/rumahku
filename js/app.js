@@ -15,7 +15,9 @@ import {
   getSettings,
   saveSetting,
   exportVaultCatalog,
-  importVaultCatalog
+  importVaultCatalog,
+  onDbMutation,
+  applyRemoteCloudCatalog
 } from './db.js';
 import {
   createId,
@@ -57,7 +59,9 @@ import {
   getExpiryStatus,
   compressImageFile,
   downloadIcsEvent,
-  exportFinancesCsv
+  exportFinancesCsv,
+  getLocalDateIso,
+  getLocalTimeHm
 } from './utils.js';
 import {
   getRoomById,
@@ -88,6 +92,7 @@ import {
   analyzeMonthlyHealth,
   buildMealsSummaryText,
   buildHealthSummaryText,
+  buildDailyFullSummaryText,
   syncHealthAndMealsToGoogleSheet
 } from './health.js';
 import {
@@ -148,6 +153,10 @@ const state = {
     remDinnerTime: '19:30',
     remFinanceEnabled: true,
     remFinanceTime: '20:30',
+    remWorkoutEnabled: true,
+    remWorkoutTime: '17:00',
+    remDailySummaryEnabled: true,
+    remDailySummaryTime: '21:00',
     remDigestEnabled: true,
     remDigestTime: '08:00',
     autoReminderSent: {},
@@ -168,19 +177,29 @@ const state = {
   filterExpiry: 'all',
   sortBy: 'pinned',
   financeTab: 'transaksi',
-  financeMonth: new Date().toISOString().slice(0, 7),
+  financeMonth: getLocalDateIso().slice(0, 7),
   financeMember: 'all_pockets',
   aiFinanceAdvice: '',
   lifeTab: 'memories',
   lifeSearch: '',
   healthTab: 'makan',
-  mealDate: new Date().toISOString().slice(0, 10),
-  healthMonth: new Date().toISOString().slice(0, 7),
+  mealDate: getLocalDateIso(),
+  healthMonth: getLocalDateIso().slice(0, 7),
   maintenanceAssetFilter: 'all',
-  workoutMonth: new Date().toISOString().slice(0, 7),
+  workoutMonth: getLocalDateIso().slice(0, 7),
   workoutTypeFilter: 'all',
   workoutMemberFilter: 'all',
   lifeMemberFilter: 'all',
+  cloudSync: {
+    available: null,
+    syncing: false,
+    revision: 0,
+    lastSyncedAt: '',
+    lastFocusCheckAt: 0,
+    timerId: null,
+    debounceTimerId: null,
+    dirty: false
+  },
   driveSession: {
     connected: false,
     accessToken: null,
@@ -327,6 +346,11 @@ function cacheDomReferences() {
   els.familyRole = document.getElementById('family-role');
   els.familyBlood = document.getElementById('family-blood');
   els.familyBirthdate = document.getElementById('family-birthdate');
+  els.familyGender = document.getElementById('family-gender');
+  els.familyWeight = document.getElementById('family-weight');
+  els.familyHeight = document.getElementById('family-height');
+  els.familyActivity = document.getElementById('family-activity');
+  els.familyCalorieGoal = document.getElementById('family-calorie-goal');
   els.familyEmergency = document.getElementById('family-emergency');
   els.familyFormError = document.getElementById('family-form-error');
 
@@ -561,12 +585,15 @@ function updatePrivateButton() {
 }
 
 function updateDriveStatusBadge() {
-  const isConnected =
+  const isDriveConnected =
     state.driveSession.connected && Date.now() < state.driveSession.expiresAt;
-  els.driveStatusDot.classList.toggle('is-online', isConnected);
-  if (isConnected) {
+  const isCloudSynced = state.cloudSync.available === true;
+  els.driveStatusDot.classList.toggle('is-online', isDriveConnected || isCloudSynced);
+  if (isDriveConnected) {
     els.driveStatusText.textContent =
       state.driveSession.user?.emailAddress || 'Google Drive Terhubung';
+  } else if (isCloudSynced) {
+    els.driveStatusText.textContent = 'Sinkron Keluarga Aktif';
   } else {
     els.driveStatusText.textContent = 'Mode Lokal Offline';
   }
@@ -1086,9 +1113,17 @@ function openFamilyModal(member = null) {
     els.familyRole.value = member.role || '';
     els.familyBlood.value = member.bloodType || '';
     els.familyBirthdate.value = member.birthdate || '';
+    els.familyGender.value = member.gender || '';
+    els.familyWeight.value = member.weightKg ? String(member.weightKg) : '';
+    els.familyHeight.value = member.heightCm ? String(member.heightCm) : '';
+    els.familyActivity.value = member.activityLevel || 'light';
+    els.familyCalorieGoal.value = member.calorieGoal || 'maintain';
     els.familyEmergency.value = member.emergencyNote || '';
   } else {
     els.familyId.value = '';
+    els.familyGender.value = '';
+    els.familyActivity.value = 'light';
+    els.familyCalorieGoal.value = 'maintain';
   }
   els.familyModal.showModal();
   els.familyName.focus();
@@ -1154,7 +1189,7 @@ function openFinanceModal(entry = null) {
     els.financeCategory.value = entry.category || 'Dapur & Harian';
   } else {
     els.financeId.value = '';
-    els.financeDate.value = new Date().toISOString().slice(0, 10);
+    els.financeDate.value = getLocalDateIso();
   }
   els.financeModal.showModal();
   els.financeTitle.focus();
@@ -1168,7 +1203,7 @@ function openTransferModal() {
   const toDefault = state.familyMembers[1]?.id || 'all';
   populatePocketSelect(els.transferFrom, fromDefault);
   populatePocketSelect(els.transferTo, toDefault);
-  els.transferDate.value = new Date().toISOString().slice(0, 10);
+  els.transferDate.value = getLocalDateIso();
   els.transferModal.showModal();
   els.transferAmount.focus();
 }
@@ -1202,14 +1237,14 @@ function openMealModal(meal = null) {
   if (meal) {
     els.mealId.value = meal.id;
     els.mealSlot.value = meal.slot || 'Makan Siang';
-    els.mealDate.value = meal.date || new Date().toISOString().slice(0, 10);
+    els.mealDate.value = meal.date || getLocalDateIso();
     els.mealTime.value = meal.time || '';
     els.mealMenu.value = meal.menu || '';
     els.mealCalories.value = meal.calories || '';
   } else {
     els.mealId.value = '';
     els.mealSlot.value = guessMealSlotByHour();
-    els.mealDate.value = state.mealDate || new Date().toISOString().slice(0, 10);
+    els.mealDate.value = state.mealDate || getLocalDateIso();
     els.mealTime.value = new Date().toTimeString().slice(0, 5);
   }
   els.mealModal.showModal();
@@ -1224,7 +1259,7 @@ function openHealthModal(health = null) {
   populateMemberSelect(els.healthMember, defaultMember);
   if (health) {
     els.healthId.value = health.id;
-    els.healthDate.value = health.date || new Date().toISOString().slice(0, 10);
+    els.healthDate.value = health.date || getLocalDateIso();
     els.healthKind.value = health.kind || 'sakit';
     els.healthSeverity.value = health.severity || 'ringan';
     els.healthTitle.value = health.title || '';
@@ -1232,7 +1267,7 @@ function openHealthModal(health = null) {
     els.healthMedicine.value = health.medicine || '';
   } else {
     els.healthId.value = '';
-    els.healthDate.value = new Date().toISOString().slice(0, 10);
+    els.healthDate.value = getLocalDateIso();
     els.healthKind.value = 'sakit';
     els.healthSeverity.value = 'ringan';
     els.healthStatus.value = 'pemulihan';
@@ -1253,7 +1288,7 @@ function openMaintenanceModal(item = null) {
     els.mntIntervalMonths.value = item.intervalMonths || '';
     els.mntIntervalKm.value = item.intervalKm || '';
     els.mntAnnualMonth.value = item.annualMonth || '';
-    els.mntLastDate.value = item.lastDoneDate || new Date().toISOString().slice(0, 10);
+    els.mntLastDate.value = item.lastDoneDate || getLocalDateIso();
     els.mntLastKm.value = item.lastOdometer || '';
     els.mntLastCost.value = item.lastCost || '';
     els.mntNotes.value = item.notes || '';
@@ -1262,7 +1297,7 @@ function openMaintenanceModal(item = null) {
     els.mntAssetType.value = 'motor';
     els.mntScheduleType.value = 'interval_months';
     els.mntIntervalMonths.value = 2;
-    els.mntLastDate.value = new Date().toISOString().slice(0, 10);
+    els.mntLastDate.value = getLocalDateIso();
   }
   els.maintenanceModal.showModal();
   els.mntTitle.focus();
@@ -1275,7 +1310,7 @@ function openMaintenanceDoneModal(item) {
   els.mntDoneError.hidden = true;
   els.mntDoneId.value = item.id;
   els.mntDoneItemLabel.textContent = item.title;
-  els.mntDoneDate.value = new Date().toISOString().slice(0, 10);
+  els.mntDoneDate.value = getLocalDateIso();
   els.mntDoneKm.value = item.lastOdometer || '';
   els.mntDoneCost.value = item.lastCost || '';
   els.mntDoneLogFinance.checked = true;
@@ -1361,7 +1396,7 @@ function openMemoryModal(memory = null) {
       : 'Opsional. Anda juga bisa menempelkan tautan album Google Drive/Photos di bawah.';
   } else {
     els.memoryId.value = '';
-    els.memoryDate.value = new Date().toISOString().slice(0, 10);
+    els.memoryDate.value = getLocalDateIso();
     els.memoryPhotoHint.textContent =
       'Opsional. Anda juga bisa menempelkan tautan album Google Drive/Photos di bawah.';
   }
@@ -1391,7 +1426,7 @@ function openWorkoutModal(workout = null) {
   } else {
     els.workoutId.value = '';
     els.workoutType.value = 'lari';
-    els.workoutDate.value = new Date().toISOString().slice(0, 10);
+    els.workoutDate.value = getLocalDateIso();
     els.workoutTime.value = new Date().toTimeString().slice(0, 5);
     els.workoutDuration.value = 30;
     els.workoutPhotoHint.textContent =
@@ -2236,6 +2271,142 @@ async function performSmartMergeWithDrive() {
   }
 }
 
+function isUserActivelyEditing() {
+  const activeTag = document.activeElement?.tagName;
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) return true;
+  if (document.querySelector('dialog[open]')) return true;
+  return false;
+}
+
+async function applySyncedCloudState(catalog, { rerender = true } = {}) {
+  const { changed } = await applyRemoteCloudCatalog(catalog);
+  if (!changed) return false;
+
+  const savedSettings = await getSettings();
+  state.settings = { ...state.settings, ...savedSettings };
+  await refreshAllCollections();
+  if (rerender && !isUserActivelyEditing()) {
+    await renderCurrentView();
+  }
+  return true;
+}
+
+async function pushCloudSync({ silent = true, rerender = true } = {}) {
+  if (state.cloudSync.syncing || state.cloudSync.available === false) return false;
+  state.cloudSync.syncing = true;
+  try {
+    const localCatalog = await exportVaultCatalog(false);
+    const res = await fetch('/api/family-sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        catalog: localCatalog,
+        tombstones: localCatalog.tombstones || {}
+      })
+    });
+    if (res.status === 404 || res.status === 405) {
+      state.cloudSync.available = false;
+      updateDriveStatusBadge();
+      return false;
+    }
+    if (!res.ok) return false;
+
+    const data = await res.json().catch(() => null);
+    if (!data?.ok) return false;
+
+    state.cloudSync.available = true;
+    state.cloudSync.revision = Number(data.revision || state.cloudSync.revision);
+    state.cloudSync.lastSyncedAt = data.updatedAt || new Date().toISOString();
+    state.cloudSync.dirty = false;
+    updateDriveStatusBadge();
+
+    if (data.catalog) {
+      await applySyncedCloudState(data.catalog, { rerender });
+    }
+    return true;
+  } catch {
+    if (!silent) showToast('Gagal menyinkronkan data keluarga. Perubahan tetap aman secara lokal.');
+    return false;
+  } finally {
+    state.cloudSync.syncing = false;
+  }
+}
+
+async function pullCloudSync({ force = false, silent = true, rerender = true } = {}) {
+  if (state.cloudSync.syncing || state.cloudSync.available === false) return false;
+  if (state.cloudSync.dirty) {
+    return pushCloudSync({ silent, rerender });
+  }
+
+  state.cloudSync.syncing = true;
+  try {
+    const query =
+      !force && state.cloudSync.revision > 0
+        ? `?since=${encodeURIComponent(state.cloudSync.revision)}`
+        : '';
+    const res = await fetch(`/api/family-sync${query}`, { cache: 'no-store' });
+    if (res.status === 404 || res.status === 405) {
+      state.cloudSync.available = false;
+      updateDriveStatusBadge();
+      return false;
+    }
+    if (!res.ok) return false;
+
+    const data = await res.json().catch(() => null);
+    if (!data?.ok) return false;
+
+    state.cloudSync.available = true;
+    updateDriveStatusBadge();
+
+    if (!data.initialized) {
+      state.cloudSync.syncing = false;
+      return pushCloudSync({ silent, rerender });
+    }
+
+    state.cloudSync.revision = Number(data.revision || state.cloudSync.revision);
+    state.cloudSync.lastSyncedAt = data.updatedAt || state.cloudSync.lastSyncedAt;
+
+    if (data.changed && data.catalog) {
+      await applySyncedCloudState(data.catalog, { rerender });
+      return true;
+    }
+    return false;
+  } catch {
+    if (!silent) showToast('Tidak dapat memeriksa sinkronisasi cloud (mode offline).');
+    return false;
+  } finally {
+    state.cloudSync.syncing = false;
+  }
+}
+
+function scheduleCloudSync(delayMs = 900) {
+  state.cloudSync.dirty = true;
+  if (state.cloudSync.available === false) return;
+  if (state.cloudSync.debounceTimerId) {
+    clearTimeout(state.cloudSync.debounceTimerId);
+  }
+  state.cloudSync.debounceTimerId = setTimeout(() => {
+    state.cloudSync.debounceTimerId = null;
+    if (!state.isLocked) {
+      pushCloudSync({ silent: true, rerender: true }).catch(() => {});
+    }
+  }, delayMs);
+}
+
+function syncCloudTimer() {
+  if (state.cloudSync.timerId) {
+    clearInterval(state.cloudSync.timerId);
+    state.cloudSync.timerId = null;
+  }
+  if (!state.isLocked) {
+    state.cloudSync.timerId = setInterval(() => {
+      if (!document.hidden && !state.isLocked) {
+        pullCloudSync({ silent: true, rerender: true }).catch(() => {});
+      }
+    }, 15000);
+  }
+}
+
 function buildWebhookSnapshotPayload() {
   return {
     familyMembers: state.familyMembers || [],
@@ -2428,9 +2599,24 @@ async function handlePullTelegram(silent = false) {
         continue;
       }
 
+      if (intent.kind === 'query_daily_summary') {
+        const todayIso = getLocalDateIso();
+        await replySafe(
+          buildDailyFullSummaryText({
+            dateIso: todayIso,
+            meals: state.meals,
+            workouts: state.workouts,
+            finances: state.finances,
+            healthLogs: state.healthLogs,
+            familyMembers: state.familyMembers
+          })
+        );
+        continue;
+      }
+
       if (intent.kind === 'query_meals') {
-        const todayIso = new Date().toISOString().slice(0, 10);
-        const mealAnalysis = analyzeDailyMeals(state.meals, state.familyMembers, todayIso);
+        const todayIso = getLocalDateIso();
+        const mealAnalysis = analyzeDailyMeals(state.meals, state.familyMembers, todayIso, state.workouts || []);
         const variety = suggestMealVariety(state.meals);
         await replySafe(buildMealsSummaryText(mealAnalysis, variety));
         continue;
@@ -3000,6 +3186,10 @@ async function handlePullTelegram(silent = false) {
       await saveSetting('telegramLastUpdateId', maxUpdateId);
     }
 
+    if (importedCount > 0) {
+      await pushCloudSync({ silent: true, rerender: false });
+    }
+
     if (fromWebhookInbox && webhookAckIds.length > 0) {
       try {
         await fetch('/api/telegram-inbox', {
@@ -3146,9 +3336,12 @@ async function checkAndSendAutoReminders(forceTest = false) {
     return;
   }
 
+  // Always pull the latest shared family data before checking missed meals or reminders.
+  await pullCloudSync({ silent: true, rerender: false }).catch(() => {});
+
   const now = new Date();
-  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const currentHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const todayIso = getLocalDateIso(now);
+  const currentHm = getLocalTimeHm(now);
   const sentMap = { ...(state.settings.autoReminderSent || {}) };
   let sentCount = 0;
 
@@ -3160,6 +3353,7 @@ async function checkAndSendAutoReminders(forceTest = false) {
     }
     state.settings.autoReminderSent = sentMap;
     await saveSetting('autoReminderSent', sentMap);
+    scheduleCloudSync(500);
   };
 
   const broadcastSafe = async (text, specificTargets = targets) => {
@@ -3180,13 +3374,18 @@ async function checkAndSendAutoReminders(forceTest = false) {
       { key: 'siang', slot: 'Makan Siang', time: state.settings.remLunchTime || '13:00' },
       { key: 'malam', slot: 'Makan Malam', time: state.settings.remDinnerTime || '19:30' }
     ];
-    const mealAnalysis = analyzeDailyMeals(state.meals, state.familyMembers, todayIso);
+    const mealAnalysis = analyzeDailyMeals(state.meals, state.familyMembers, todayIso, state.workouts || []);
     for (const s of mealSlots) {
       const sentKey = `meal_${s.key}_${todayIso}`;
       if (!forceTest && (sentMap[sentKey] || currentHm < s.time)) continue;
       if (forceTest && currentHm < s.time) continue;
 
-      const missingMembers = mealAnalysis.perMember.filter((row) => !row.slots.includes(s.slot));
+      const missingMembers = mealAnalysis.perMember.filter((row) => {
+        if (s.slot === 'Sarapan') {
+          return !row.slots.includes('Sarapan') && row.meals.length === 0;
+        }
+        return !row.slots.includes(s.slot);
+      });
       if (missingMembers.length > 0) {
         const wifeMissing = missingMembers.find((r) => r.isGerdPriority);
         const names = missingMembers.map((r) => r.member.name).join(', ');
@@ -3254,6 +3453,42 @@ async function checkAndSendAutoReminders(forceTest = false) {
     }
   }
 
+  // 4. Activity / Workout Reminder (if no workout logged in last 2 days)
+  if (state.settings.remWorkoutEnabled !== false) {
+    const workoutTime = state.settings.remWorkoutTime || '17:00';
+    const workoutKey = `workout_${todayIso}`;
+    if (forceTest || (!sentMap[workoutKey] && currentHm >= workoutTime)) {
+      const yesterdayIso = getLocalDateIso(new Date(now.getTime() - 86400000));
+      const recentWorkouts = (state.workouts || []).filter(
+        (w) => w.date === todayIso || w.date === yesterdayIso
+      );
+      if (recentWorkouts.length === 0) {
+        await broadcastSafe(
+          `Pengingat Aktivitas & Olahraga RUMAHKU (${workoutTime})\nBelum ada catatan olahraga 2 hari terakhir. Yuk luangkan 15–30 menit jalan santai, stretching, atau olahraga ringan hari ini.\nBalas setelah selesai, misal: "olahraga jalan sore 25 menit".`
+        );
+        await markSent(workoutKey);
+      }
+    }
+  }
+
+  // 5. Daily Full Summary (Meals, Calories, Workouts, Finances, Health)
+  if (state.settings.remDailySummaryEnabled !== false) {
+    const summaryTime = state.settings.remDailySummaryTime || '21:00';
+    const summaryKey = `daily_summary_${todayIso}`;
+    if (forceTest || (!sentMap[summaryKey] && currentHm >= summaryTime)) {
+      const summaryText = buildDailyFullSummaryText({
+        dateIso: todayIso,
+        meals: state.meals,
+        workouts: state.workouts,
+        finances: state.finances,
+        healthLogs: state.healthLogs,
+        familyMembers: state.familyMembers
+      });
+      await broadcastSafe(summaryText);
+      await markSent(summaryKey);
+    }
+  }
+
   if (forceTest) {
     showToast(
       sentCount > 0
@@ -3287,11 +3522,19 @@ function lockVaultNow() {
   els.lockPinInput.focus();
 }
 
-function unlockVault() {
+function unlockVault(isBootstrap = false) {
   state.isLocked = false;
   els.lockScreen.hidden = true;
   els.appShell.removeAttribute('inert');
   resetAutoLockTimer();
+  if (!isBootstrap) {
+    syncCloudTimer();
+    syncTelegramTimer();
+    syncReminderTimer();
+    pullCloudSync({ force: true, silent: true, rerender: true })
+      .then(() => handlePullTelegram(true))
+      .catch(() => {});
+  }
 }
 
 function resetAutoLockTimer() {
@@ -3311,6 +3554,29 @@ function bindGlobalEvents() {
     parseHashRoute();
     await renderCurrentView();
     closeMobileDrawer(false);
+    if (!state.isLocked && ['beranda', 'kesehatan', 'keuangan'].includes(state.route)) {
+      pullCloudSync({ silent: true, rerender: true }).catch(() => {});
+    }
+  });
+
+  const triggerForegroundSync = () => {
+    if (document.hidden || state.isLocked) return;
+    const now = Date.now();
+    if (now - state.cloudSync.lastFocusCheckAt < 4000) return;
+    state.cloudSync.lastFocusCheckAt = now;
+    pullCloudSync({ silent: true, rerender: true }).catch(() => {});
+    handlePullTelegram(true).catch(() => {});
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) triggerForegroundSync();
+  });
+  window.addEventListener('focus', triggerForegroundSync);
+  window.addEventListener('online', () => {
+    if (!state.isLocked) {
+      pushCloudSync({ silent: true, rerender: true }).catch(() => {});
+      handlePullTelegram(true).catch(() => {});
+    }
   });
 
   ['click', 'keydown', 'pointerdown'].forEach((evt) => {
@@ -3550,6 +3816,16 @@ function bindGlobalEvents() {
       els.familyName.focus();
       return;
     }
+    const rawWeight = els.familyWeight.value.trim();
+    const rawHeight = els.familyHeight.value.trim();
+    const weightKg = rawWeight ? Number(rawWeight) : 0;
+    const heightCm = rawHeight ? Number(rawHeight) : 0;
+    if ((rawWeight && (Number.isNaN(weightKg) || weightKg < 5 || weightKg > 250)) || (rawHeight && (Number.isNaN(heightCm) || heightCm < 50 || heightCm > 230))) {
+      els.familyFormError.textContent = 'Masukkan berat badan (5–250 kg) dan tinggi badan (50–230 cm) yang valid.';
+      els.familyFormError.hidden = false;
+      return;
+    }
+
     const existingId = els.familyId.value.trim();
     const existing = existingId ? state.familyMembers.find((m) => m.id === existingId) : null;
     await saveRecord('familyMembers', {
@@ -3558,6 +3834,11 @@ function bindGlobalEvents() {
       role: els.familyRole.value.trim() || 'Keluarga',
       bloodType: els.familyBlood.value.trim(),
       birthdate: els.familyBirthdate.value,
+      gender: els.familyGender.value || '',
+      weightKg: weightKg > 0 ? weightKg : null,
+      heightCm: heightCm > 0 ? heightCm : null,
+      activityLevel: els.familyActivity.value || 'light',
+      calorieGoal: els.familyCalorieGoal.value || 'maintain',
       emergencyNote: els.familyEmergency.value.trim(),
       order: existing?.order || state.familyMembers.length + 1
     });
@@ -4626,6 +4907,55 @@ function bindGlobalEvents() {
       } : null);
       return;
     }
+    if (action === 'sync-cloud-now') {
+      target.disabled = true;
+      try {
+        await handlePullTelegram(true);
+        const synced = await pushCloudSync({ silent: false, rerender: true });
+        if (synced) {
+          showToast('Dashboard sudah tersinkron dengan data terbaru keluarga.');
+        } else if (state.cloudSync.available === false) {
+          showToast('Mode lokal aktif (sinkron otomatis cloud berjalan saat diakses via Netlify).');
+        }
+      } finally {
+        target.disabled = false;
+      }
+      return;
+    }
+    if (action === 'send-daily-summary-telegram') {
+      const todayIso = getLocalDateIso();
+      const summaryText = buildDailyFullSummaryText({
+        dateIso: todayIso,
+        meals: state.meals,
+        workouts: state.workouts,
+        finances: state.finances,
+        healthLogs: state.healthLogs,
+        familyMembers: state.familyMembers
+      });
+      const token = state.settings.telegramBotToken;
+      const targets = getReminderTargetChats();
+      if (!token || targets.length === 0) {
+        try {
+          await navigator.clipboard.writeText(summaryText);
+          showToast('Telegram belum diatur. Rekap harian disalin ke clipboard.');
+        } catch {
+          showToast('Hubungkan Bot Telegram di Integrasi & PIN untuk mengirim rekap harian.');
+        }
+        return;
+      }
+      target.disabled = true;
+      try {
+        for (const cid of targets) {
+          await sendTelegramMessage(token, cid, summaryText);
+        }
+        showToast('Rekap harian lengkap berhasil dikirim ke Telegram.');
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        target.disabled = false;
+      }
+      return;
+    }
     if (action === 'send-meal-reminder-telegram') {
       const token = state.settings.telegramBotToken;
       const chatId = state.settings.telegramChatId;
@@ -4635,7 +4965,7 @@ function bindGlobalEvents() {
       }
       target.disabled = true;
       try {
-        const mealAnalysis = analyzeDailyMeals(state.meals, state.familyMembers, state.mealDate);
+        const mealAnalysis = analyzeDailyMeals(state.meals, state.familyMembers, state.mealDate, state.workouts || []);
         const variety = suggestMealVariety(state.meals);
         await sendTelegramMessage(token, chatId, buildMealsSummaryText(mealAnalysis, variety));
         showToast('Rekap makan & pengingat GERD terkirim ke Telegram.');
@@ -5246,6 +5576,10 @@ function bindGlobalEvents() {
       const remDinnerTime = document.getElementById('setting-rem-dinner')?.value || '19:30';
       const remFinanceEnabled = Boolean(document.getElementById('setting-rem-finance-enabled')?.checked);
       const remFinanceTime = document.getElementById('setting-rem-finance-time')?.value || '20:30';
+      const remWorkoutEnabled = Boolean(document.getElementById('setting-rem-workout-enabled')?.checked);
+      const remWorkoutTime = document.getElementById('setting-rem-workout-time')?.value || '17:00';
+      const remDailySummaryEnabled = Boolean(document.getElementById('setting-rem-daily-summary-enabled')?.checked);
+      const remDailySummaryTime = document.getElementById('setting-rem-daily-summary-time')?.value || '21:00';
       const remDigestEnabled = Boolean(document.getElementById('setting-rem-digest-enabled')?.checked);
       const remDigestTime = document.getElementById('setting-rem-digest-time')?.value || '08:00';
 
@@ -5263,6 +5597,10 @@ function bindGlobalEvents() {
       state.settings.remDinnerTime = remDinnerTime;
       state.settings.remFinanceEnabled = remFinanceEnabled;
       state.settings.remFinanceTime = remFinanceTime;
+      state.settings.remWorkoutEnabled = remWorkoutEnabled;
+      state.settings.remWorkoutTime = remWorkoutTime;
+      state.settings.remDailySummaryEnabled = remDailySummaryEnabled;
+      state.settings.remDailySummaryTime = remDailySummaryTime;
       state.settings.remDigestEnabled = remDigestEnabled;
       state.settings.remDigestTime = remDigestTime;
 
@@ -5280,8 +5618,13 @@ function bindGlobalEvents() {
       await saveSetting('remDinnerTime', remDinnerTime);
       await saveSetting('remFinanceEnabled', remFinanceEnabled);
       await saveSetting('remFinanceTime', remFinanceTime);
+      await saveSetting('remWorkoutEnabled', remWorkoutEnabled);
+      await saveSetting('remWorkoutTime', remWorkoutTime);
+      await saveSetting('remDailySummaryEnabled', remDailySummaryEnabled);
+      await saveSetting('remDailySummaryTime', remDailySummaryTime);
       await saveSetting('remDigestEnabled', remDigestEnabled);
       await saveSetting('remDigestTime', remDigestTime);
+      scheduleCloudSync(400);
       syncTelegramTimer();
       syncReminderTimer();
       showToast('Konfigurasi Bot Telegram & Pengingat Otomatis disimpan.');
@@ -5516,16 +5859,21 @@ async function bootstrapApp() {
       lockVaultNow();
     } else {
       els.btnLockNow.hidden = true;
-      unlockVault();
+      unlockVault(true);
     }
 
     parseHashRoute();
     els.viewLoading.hidden = true;
     await renderCurrentView();
+    onDbMutation(() => {
+      scheduleCloudSync();
+    });
     syncTelegramTimer();
     syncReminderTimer();
+    syncCloudTimer();
     if (!state.isLocked) {
-      handlePullTelegram(true).catch(() => {});
+      await pullCloudSync({ force: true, silent: true, rerender: true }).catch(() => {});
+      await handlePullTelegram(true).catch(() => {});
     }
     if (state.settings.telegramBotToken && !state.isLocked) {
       checkAndSendAutoReminders(false).catch(() => {});

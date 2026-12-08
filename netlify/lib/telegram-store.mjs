@@ -103,6 +103,7 @@ export async function getSnapshot(store) {
     workouts: Array.isArray(snap?.workouts) ? snap.workouts : [],
     documents: Array.isArray(snap?.documents) ? snap.documents : [],
     notes: Array.isArray(snap?.notes) ? snap.notes : [],
+    lastActions: snap?.lastActions && typeof snap.lastActions === 'object' ? snap.lastActions : {},
     updatedAt: snap?.updatedAt || null
   };
 }
@@ -139,6 +140,7 @@ export async function saveSnapshot(store, snapshot) {
           category: n.category || ''
         }))
       : [],
+    lastActions: snapshot?.lastActions && typeof snapshot.lastActions === 'object' ? snapshot.lastActions : {},
     updatedAt: new Date().toISOString()
   };
 

@@ -93,6 +93,7 @@ import {
   buildMealsSummaryText,
   buildHealthSummaryText,
   buildDailyFullSummaryText,
+  computeMemberCalorieProfile,
   syncHealthAndMealsToGoogleSheet
 } from './health.js';
 import {
@@ -2943,12 +2944,21 @@ async function handlePullTelegram(silent = false) {
       }
 
       if (intent.kind === 'add_finance') {
-        await saveRecord('finances', {
+        const finRec = {
           id: `fin-${createId().slice(0, 8)}`,
           ...intent.finance,
           updatedAt: new Date().toISOString()
-        });
+        };
+        await saveRecord('finances', finRec);
         state.finances = await getAllRecords('finances');
+        const lastMap = { ...(state.settings.tgLastActions || {}) };
+        lastMap[intent.chatId || 'default'] = {
+          store: 'finances',
+          id: finRec.id,
+          summary: `${finRec.title} (${formatCurrencyIdr(finRec.amount)})`
+        };
+        state.settings.tgLastActions = lastMap;
+        await saveSetting('tgLastActions', lastMap);
         importedCount += 1;
         financeTouched = true;
         const labelJenis = intent.finance.type === 'income' ? 'Pemasukan' : 'Pengeluaran';
@@ -2957,7 +2967,7 @@ async function handlePullTelegram(silent = false) {
             ? 'Kas Bersama'
             : `Kantong ${getMemberName(state, intent.finance.memberId)}`;
         await replySafe(
-          `Tercatat: ${labelJenis} ${formatCurrencyIdr(intent.finance.amount)} untuk "${intent.finance.title}" (${intent.finance.category} · ${pocketName}).`
+          `Tercatat: ${labelJenis} ${formatCurrencyIdr(intent.finance.amount)} untuk "${intent.finance.title}" (${intent.finance.category} · ${pocketName}).\n\n(Tersimpan di RUMAHKU. Balas "batal" untuk menghapus atau "ubah ..." jika ada yang keliru.)`
         );
         continue;
       }
@@ -3011,6 +3021,14 @@ async function handlePullTelegram(silent = false) {
         };
         await saveRecord('meals', meal);
         state.meals = await getAllRecords('meals');
+        const lastMap = { ...(state.settings.tgLastActions || {}) };
+        lastMap[intent.chatId || 'default'] = {
+          store: 'meals',
+          id: meal.id,
+          summary: `Makan ${getMemberName(state, meal.memberId)} (${meal.slot}): ${meal.menu} (~${meal.calories} kkal)`
+        };
+        state.settings.tgLastActions = lastMap;
+        await saveSetting('tgLastActions', lastMap);
         importedCount += 1;
         healthOrMealTouched = true;
 
@@ -3177,7 +3195,118 @@ async function handlePullTelegram(silent = false) {
           updatedAt: new Date().toISOString()
         });
         importedCount += 1;
-        await replySafe(`Goal "${intent.goal.title}" disimpan.`);
+        await replySafe(`Goal "${intent.goal.title}" disimpan.\n\n(Tersimpan di RUMAHKU. Balas "batal" untuk menghapus atau "ubah ..." jika ada yang keliru.)`);
+        continue;
+      }
+
+      if (intent.kind === 'update_body_metrics') {
+        const m = intent.metrics;
+        const target = state.familyMembers.find((fm) => fm.id === m.memberId) || state.familyMembers[0];
+        if (target) {
+          const updatedMember = {
+            ...target,
+            weightKg: m.weightKg || target.weightKg || null,
+            heightCm: m.heightCm || target.heightCm || null
+          };
+          await saveRecord('familyMembers', updatedMember);
+          state.familyMembers = await getAllFamilyMembers();
+          importedCount += 1;
+          const profile = computeMemberCalorieProfile(updatedMember);
+          const base = `Profil tubuh ${updatedMember.name} diperbarui: ${updatedMember.weightKg ? `BB ${updatedMember.weightKg} kg` : ''}${updatedMember.weightKg && updatedMember.heightCm ? ' · ' : ''}${updatedMember.heightCm ? `TB ${updatedMember.heightCm} cm` : ''}.`;
+          await replySafe(
+            profile
+              ? `${base}\n- IMT: ${profile.bmi} (${profile.bmiCategory})\n- Target kalori optimal: ${profile.targetCalories.toLocaleString('id-ID')} kkal/hari\n- Kebutuhan air: ~${profile.waterGlasses} gelas/hari`
+              : `${base}\nLengkapi berat & tinggi badan (misal: "bb 65 tb 170") untuk menghitung target kalori harian.`
+          );
+        }
+        continue;
+      }
+
+      if (intent.kind === 'undo_last') {
+        const chatKey = intent.chatId || 'default';
+        const lastMap = { ...(state.settings.tgLastActions || {}) };
+        const last = lastMap[chatKey];
+        if (!last) {
+          await replySafe('Belum ada catatan terakhir yang bisa dibatalkan. Anda bisa edit/hapus langsung di dashboard RUMAHKU.');
+          continue;
+        }
+        await deleteRecord(last.store, last.id);
+        delete lastMap[chatKey];
+        state.settings.tgLastActions = lastMap;
+        await saveSetting('tgLastActions', lastMap);
+        importedCount += 1;
+        if (last.store === 'meals' || last.store === 'healthLogs') healthOrMealTouched = true;
+        if (last.store === 'finances') financeTouched = true;
+        if (last.store === 'workouts') workoutTouched = true;
+        await replySafe(`Siap, catatan terakhir (${last.summary}) dibatalkan dan dihapus dari RUMAHKU.`);
+        continue;
+      }
+
+      if (intent.kind === 'edit_last') {
+        const chatKey = intent.chatId || 'default';
+        const lastMap = { ...(state.settings.tgLastActions || {}) };
+        const last = lastMap[chatKey];
+        const ed = intent.edit || {};
+        if (!last || !ed.rawBody) {
+          await replySafe(
+            'Untuk mengubah catatan terakhir, kirim misal:\n- "ubah jadi nasi goreng 450 kkal"\n- "ubah 35rb"\n- "ubah jadi bu istri"\nAtau ketik "batal" untuk menghapus catatan terakhir.'
+          );
+          continue;
+        }
+        const list = await getAllRecords(last.store);
+        const existing = list.find((x) => x.id === last.id);
+        if (!existing) {
+          await replySafe('Catatan terakhir tidak ditemukan di database lokal. Silakan ubah langsung di dashboard RUMAHKU.');
+          continue;
+        }
+        const updated = { ...existing };
+        let summary = last.summary;
+        if (last.store === 'meals') {
+          if (ed.newText) {
+            updated.menu = ed.newText.charAt(0).toUpperCase() + ed.newText.slice(1);
+            updated.gerdTriggers = detectGerdTriggers(updated.menu);
+            if (!ed.calories) updated.calories = estimateIndonesianCalories(updated.menu).calories;
+          }
+          if (ed.calories > 0) updated.calories = ed.calories;
+          if (ed.slot) updated.slot = ed.slot;
+          if (ed.memberId) updated.memberId = ed.memberId;
+          summary = `Makan ${getMemberName(state, updated.memberId)} (${updated.slot}): ${updated.menu} (~${updated.calories} kkal)`;
+          healthOrMealTouched = true;
+        } else if (last.store === 'finances') {
+          if (ed.amount > 0) updated.amount = ed.amount;
+          if (ed.newText) updated.title = ed.newText.charAt(0).toUpperCase() + ed.newText.slice(1);
+          if (ed.memberId) updated.memberId = ed.memberId;
+          summary = `${updated.title} (${formatCurrencyIdr(updated.amount)})`;
+          financeTouched = true;
+        } else {
+          if (ed.newText) updated.title = ed.newText.charAt(0).toUpperCase() + ed.newText.slice(1);
+          if (ed.memberId) updated.memberId = ed.memberId;
+          summary = updated.title || summary;
+        }
+        await saveRecord(last.store, updated);
+        lastMap[chatKey] = { ...last, summary };
+        state.settings.tgLastActions = lastMap;
+        await saveSetting('tgLastActions', lastMap);
+        importedCount += 1;
+        await replySafe(`Catatan terakhir berhasil dikoreksi: ${summary}`);
+        continue;
+      }
+
+      if (intent.kind === 'unrecognized') {
+        const snippet = String(intent.rawText || '').slice(0, 50);
+        await replySafe(
+          [
+            `Pesan "${snippet}" belum tercatat otomatis karena formatnya belum saya kenali.`,
+            '',
+            'Contoh yang langsung saya catat:',
+            '- Makan: "sarapan bubur ayam" / "istri makan siang sup ayam"',
+            '- Keuangan: "beli bensin 50rb" / "gaji masuk 7jt"',
+            '- Olahraga: "lari 30 menit 4km"',
+            '- Berat/Tinggi: "bb istri 55 tb 158"',
+            '- Rekap: "rekap harian" / "cek makan"',
+            '- Koreksi: "batal" atau "ubah jadi ..."'
+          ].join('\n')
+        );
       }
     }
 

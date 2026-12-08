@@ -601,6 +601,66 @@ export function parseTelegramMessageIntent(msg, stateContext) {
   }
 
   // 2. Interactive queries that the Bot answers back in Telegram
+  if (/^\/?(?:batal|batalkan|undo|hapus\s+terakhir|hapus\s+catatan\s+terakhir|ga\s*jadi|gak\s*jadi|salah\s+catat)\b/i.test(lower)) {
+    return { kind: 'undo_last', chatId, senderPocket };
+  }
+
+  const editMatch = rawText.match(/^\/?(?:ubah|edit|koreksi|ganti|revisi)\s*:?\s*(.*)$/i);
+  if (editMatch) {
+    const body = (editMatch[1] || '').trim();
+    const amt = body ? extractIndonesianAmount(body) : null;
+    const calMatch = body.match(/(\d{2,4})\s*(?:kkal|kcal|kal|kalori)\b/i);
+    let slot = '';
+    if (/\b(sarapan|makan\s+pagi)\b/i.test(body)) slot = 'Sarapan';
+    else if (/\bmakan\s+siang\b/i.test(body)) slot = 'Makan Siang';
+    else if (/\bmakan\s+malam\b/i.test(body)) slot = 'Makan Malam';
+    else if (/\b(ngemil|camilan|snack)\b/i.test(body)) slot = 'Camilan';
+
+    const hasExplicitMember = /\b(pak\s+suami|bu\s+istri|suami|istri|anak|ayah|bunda|mama|papa|ibu|bersama)\b/i.test(body);
+    const memberId = hasExplicitMember ? detectMemberId(body, familyMembers, '') : '';
+    const cleanedText = (amt ? amt.strippedText : body)
+      .replace(/^(?:jadi|menjadi|ke|menu|nominal|harga|catatan|makan|pengeluaran)\s+/i, '')
+      .replace(/\b\d{2,4}\s*(?:kkal|kcal|kal|kalori)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    return {
+      kind: 'edit_last',
+      chatId,
+      senderPocket,
+      edit: {
+        rawBody: body,
+        amount: amt?.amount || 0,
+        calories: calMatch ? Number(calMatch[1]) : 0,
+        slot,
+        memberId,
+        newText: cleanedText
+      }
+    };
+  }
+
+  // Body metrics update ("bb istri 55 tb 158", "berat saya 70 kg tinggi 172 cm")
+  const weightMatch = lower.match(/\b(?:bb|berat(?:\s+badan)?)\s*(?:saya|aku|suami|istri|anak|pak\s+suami|bu\s+istri)?\s*:?\s*(\d{2,3}(?:[.,]\d)?)\s*(?:kg)?\b/i);
+  const heightMatch = lower.match(/\b(?:tb|tinggi(?:\s+badan)?)\s*(?:saya|aku|suami|istri|anak|pak\s+suami|bu\s+istri)?\s*:?\s*(\d{2,3}(?:[.,]\d)?)\s*(?:cm)?\b/i);
+  if (weightMatch || heightMatch) {
+    const weightKg = weightMatch ? Number(weightMatch[1].replace(',', '.')) : 0;
+    const heightCm = heightMatch ? Number(heightMatch[1].replace(',', '.')) : 0;
+    const validWeight = weightKg >= 5 && weightKg <= 250 ? weightKg : 0;
+    const validHeight = heightCm >= 50 && heightCm <= 230 ? heightCm : 0;
+    if (validWeight > 0 || validHeight > 0) {
+      const targetMemberId = detectMemberId(rawText, familyMembers, senderPocket);
+      return {
+        kind: 'update_body_metrics',
+        chatId,
+        metrics: {
+          memberId: targetMemberId && targetMemberId !== 'all' ? targetMemberId : (familyMembers[0]?.id || 'member-saya'),
+          weightKg: validWeight || null,
+          heightCm: validHeight || null
+        }
+      };
+    }
+  }
+
   if (/^\/?(?:rekap\s+harian|ringkasan\s+hari\s+ini|laporan\s+harian|rekap\s+lengkap)\b/i.test(lower)) {
     return { kind: 'query_daily_summary', chatId };
   }
@@ -935,6 +995,16 @@ export function parseTelegramMessageIntent(msg, stateContext) {
     };
   }
 
+  const isPrivateChat = msg.chat?.type === 'private';
+  if (isPrivateChat || rawText.startsWith('/')) {
+    return {
+      kind: 'unrecognized',
+      chatId,
+      rawText,
+      isPrivateChat
+    };
+  }
+
   return null;
 }
 
@@ -1001,18 +1071,22 @@ export function buildTelegramHelpReply() {
     '- Kirim foto + caption "kenangan: liburan pantai" (masuk Core Memory)',
     '- "cari paspor" atau "cari STNK"',
     '',
-    '8. JALAN-JALAN, GOALS & CATATAN BEBAS',
+    '8. JALAN-JALAN, GOALS, PROFIL TUBUH & KOREKSI',
     '- "rencana jalan ke Bandung 2026-12-20 3jt"',
     '- "goal dana darurat 20jt"',
     '- "catatan: ukuran sepatu anak 28"',
+    '- "rekap harian" (ringkasan makan, kalori, olahraga & keuangan hari ini)',
+    '- "bb istri 55 tb 158" (hitung IMT & target kalori harian optimal)',
+    '- "batal" (hapus catatan terakhir jika salah kirim)',
+    '- "ubah jadi nasi goreng 450 kkal" / "ubah 35rb" (koreksi catatan terakhir)',
     '',
     'Ketik "panduan" atau "/start" kapan saja untuk melihat daftar ini lagi.'
   ].join('\n');
 }
 
 export function analyzeFinances(finances, bills, goals, monthStr) {
-  const targetMonth = monthStr || new Date().toISOString().slice(0, 7);
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getLocalDateIso();
+  const targetMonth = monthStr || todayIso.slice(0, 7);
   const now = new Date();
   const [yr, mo] = targetMonth.split('-').map(Number);
   const daysInMonth = yr && mo ? new Date(yr, mo, 0).getDate() : 30;

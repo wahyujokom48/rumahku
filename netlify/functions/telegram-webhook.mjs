@@ -12,7 +12,10 @@ import {
   buildMealsSummaryText,
   analyzeMonthlyHealth,
   buildHealthSummaryText,
-  buildDailyFullSummaryText
+  buildDailyFullSummaryText,
+  computeMemberCalorieProfile,
+  estimateIndonesianCalories,
+  detectGerdTriggers
 } from '../../js/health.js';
 import {
   computeNextSchedule,
@@ -30,6 +33,7 @@ import {
   getWebhookConfig,
   saveWebhookConfig,
   getSnapshot,
+  saveSnapshot,
   enqueueInboxUpdate,
   timingSafeEqualStr
 } from '../lib/telegram-store.mjs';
@@ -48,8 +52,13 @@ const MUTATING_KINDS = new Set([
   'add_health',
   'log_maintenance',
   'add_workout',
-  'add_goal'
+  'add_goal',
+  'update_body_metrics',
+  'undo_last',
+  'edit_last'
 ]);
+
+const EDIT_HINT_FOOTER = '\n\n(Tersimpan di RUMAHKU. Balas "batal" untuk menghapus atau "ubah ..." jika ada yang keliru.)';
 
 function getMemberName(familyMembers, memberId) {
   if (!memberId || memberId === 'all') return 'Kas Bersama';
@@ -302,7 +311,191 @@ function buildReplyForIntent(intent, snapshot) {
     return `Goal "${intent.goal.title}" diterima & akan masuk ke RUMAHKU.`;
   }
 
+  if (intent.kind === 'update_body_metrics') {
+    const m = intent.metrics;
+    const target = familyMembers.find((fm) => fm.id === m.memberId) || familyMembers[0];
+    const updatedMember = {
+      ...(target || { id: m.memberId, name: 'Anggota' }),
+      weightKg: m.weightKg || target?.weightKg || null,
+      heightCm: m.heightCm || target?.heightCm || null
+    };
+    const profile = computeMemberCalorieProfile(updatedMember);
+    const base = `Profil tubuh ${updatedMember.name} diperbarui: ${updatedMember.weightKg ? `BB ${updatedMember.weightKg} kg` : ''}${updatedMember.weightKg && updatedMember.heightCm ? ' · ' : ''}${updatedMember.heightCm ? `TB ${updatedMember.heightCm} cm` : ''}.`;
+    if (profile) {
+      return `${base}\n- IMT: ${profile.bmi} (${profile.bmiCategory})\n- Target kalori optimal: ${profile.targetCalories.toLocaleString('id-ID')} kkal/hari (TDEE ${profile.tdee.toLocaleString('id-ID')} kkal)\n- Kebutuhan air: ~${profile.waterGlasses} gelas/hari`;
+    }
+    return `${base}\nLengkapi berat & tinggi badan (misal: "bb 65 tb 170") untuk menghitung IMT & target kalori harian.`;
+  }
+
+  if (intent.kind === 'undo_last') {
+    const last = snapshot?.lastActions?.[intent.chatId];
+    if (!last) {
+      return 'Belum ada catatan terakhir yang bisa dibatalkan. Anda juga bisa mengedit atau menghapus langsung di dashboard RUMAHKU.';
+    }
+    return `Siap, catatan terakhir (${last.summary}) dibatalkan dan dihapus dari RUMAHKU.`;
+  }
+
+  if (intent.kind === 'edit_last') {
+    const last = snapshot?.lastActions?.[intent.chatId];
+    if (!last || !intent.edit?.rawBody) {
+      return [
+        'Untuk mengubah catatan terakhir, kirim perintah seperti:',
+        '- "ubah jadi nasi goreng 450 kkal" (ubah menu/kalori makan terakhir)',
+        '- "ubah 35rb" atau "ubah jadi bensin 35rb" (ubah nominal/judul pengeluaran terakhir)',
+        '- "ubah jadi bu istri" (ubah pemilik catatan terakhir)',
+        'Atau ketik "batal" untuk menghapus catatan terakhir lalu kirim ulang.'
+      ].join('\n');
+    }
+    return `Catatan terakhir berhasil dikoreksi: ${last.summary}`;
+  }
+
+  if (intent.kind === 'unrecognized') {
+    const snippet = String(intent.rawText || '').slice(0, 50);
+    return [
+      `Pesan "${snippet}" belum tercatat otomatis karena formatnya belum saya kenali.`,
+      '',
+      'Contoh yang langsung saya catat:',
+      '- Makan: "sarapan bubur ayam" atau "istri makan siang sup ayam"',
+      '- Keuangan: "beli bensin 50rb" atau "gaji masuk 7jt"',
+      '- Olahraga: "lari 30 menit 4km"',
+      '- Berat/Tinggi: "bb istri 55 tb 158"',
+      '- Rekap: "rekap harian" / "cek makan" / "rekap bulan ini"',
+      '- Koreksi: "batal" (hapus terakhir) atau "ubah jadi ..."',
+      '',
+      'Ketik "panduan" untuk melihat daftar lengkap perintah.'
+    ].join('\n');
+  }
+
   return '';
+}
+
+function applyIntentToSnapshot(snapshot, intent, updateId) {
+  const next = {
+    ...snapshot,
+    familyMembers: [...(snapshot.familyMembers || [])],
+    meals: [...(snapshot.meals || [])],
+    finances: [...(snapshot.finances || [])],
+    workouts: [...(snapshot.workouts || [])],
+    healthLogs: [...(snapshot.healthLogs || [])],
+    lastActions: { ...(snapshot.lastActions || {}) }
+  };
+  const chatId = intent.chatId || 'default';
+  const nowIso = new Date().toISOString();
+
+  if (intent.kind === 'add_meal') {
+    const rec = { id: `tg-meal-${updateId}`, ...intent.meal, updatedAt: nowIso };
+    next.meals.push(rec);
+    const name = getMemberName(next.familyMembers, rec.memberId);
+    next.lastActions[chatId] = { store: 'meals', id: rec.id, summary: `Makan ${name} (${rec.slot}): ${rec.menu} (~${rec.calories} kkal)` };
+    if (Number(intent.expenseAmount || 0) > 0) {
+      const finRec = {
+        id: `tg-fin-meal-${updateId}`,
+        type: 'expense',
+        amount: Number(intent.expenseAmount),
+        title: `${rec.slot}: ${rec.menu}`,
+        category: 'Makan & Minum',
+        memberId: rec.memberId || 'all',
+        date: rec.date,
+        updatedAt: nowIso
+      };
+      next.finances.push(finRec);
+      next.lastActions[chatId].linkedFinanceId = finRec.id;
+    }
+    return { nextSnapshot: next, changed: true };
+  }
+
+  if (intent.kind === 'add_finance') {
+    const rec = { id: `tg-fin-${updateId}`, ...intent.finance, updatedAt: nowIso };
+    next.finances.push(rec);
+    next.lastActions[chatId] = { store: 'finances', id: rec.id, summary: `${rec.title} (${formatCurrencyIdr(rec.amount)})` };
+    return { nextSnapshot: next, changed: true };
+  }
+
+  if (intent.kind === 'add_workout') {
+    const w = intent.workout;
+    const duration = Number(w.durationMinutes || 30);
+    const dist = Number(w.distanceKm || 0);
+    const calories = Number(w.calories || estimateWorkoutCalories(w.workoutType || 'lainnya', duration, dist));
+    const rec = { id: `tg-wrk-${updateId}`, ...w, durationMinutes: duration, distanceKm: dist, calories, updatedAt: nowIso };
+    next.workouts.push(rec);
+    next.lastActions[chatId] = { store: 'workouts', id: rec.id, summary: `Olahraga: ${rec.title || 'Olahraga'} (${duration} mnt)` };
+    return { nextSnapshot: next, changed: true };
+  }
+
+  if (intent.kind === 'add_health') {
+    const rec = { id: `tg-hlt-${updateId}`, ...intent.health, updatedAt: nowIso };
+    next.healthLogs.push(rec);
+    next.lastActions[chatId] = { store: 'healthLogs', id: rec.id, summary: `Kesehatan: ${rec.title}` };
+    return { nextSnapshot: next, changed: true };
+  }
+
+  if (intent.kind === 'update_body_metrics') {
+    const m = intent.metrics;
+    const idx = next.familyMembers.findIndex((fm) => fm.id === m.memberId);
+    if (idx >= 0) {
+      next.familyMembers[idx] = {
+        ...next.familyMembers[idx],
+        weightKg: m.weightKg || next.familyMembers[idx].weightKg || null,
+        heightCm: m.heightCm || next.familyMembers[idx].heightCm || null,
+        updatedAt: nowIso
+      };
+      return { nextSnapshot: next, changed: true };
+    }
+    return { nextSnapshot: next, changed: false };
+  }
+
+  if (intent.kind === 'undo_last') {
+    const last = next.lastActions[chatId];
+    if (!last) return { nextSnapshot: next, changed: false };
+    if (Array.isArray(next[last.store])) {
+      next[last.store] = next[last.store].filter((item) => item.id !== last.id);
+    }
+    if (last.linkedFinanceId) {
+      next.finances = next.finances.filter((item) => item.id !== last.linkedFinanceId);
+    }
+    delete next.lastActions[chatId];
+    return { nextSnapshot: next, changed: true };
+  }
+
+  if (intent.kind === 'edit_last') {
+    const last = next.lastActions[chatId];
+    const ed = intent.edit || {};
+    if (!last || !ed.rawBody || !Array.isArray(next[last.store])) {
+      return { nextSnapshot: next, changed: false };
+    }
+    const idx = next[last.store].findIndex((item) => item.id === last.id);
+    if (idx < 0) return { nextSnapshot: next, changed: false };
+    const item = { ...next[last.store][idx], updatedAt: nowIso };
+    if (last.store === 'meals') {
+      if (ed.newText) {
+        item.menu = ed.newText.charAt(0).toUpperCase() + ed.newText.slice(1);
+        item.gerdTriggers = detectGerdTriggers(item.menu);
+        if (!ed.calories) item.calories = estimateIndonesianCalories(item.menu).calories;
+      }
+      if (ed.calories > 0) item.calories = ed.calories;
+      if (ed.slot) item.slot = ed.slot;
+      if (ed.memberId) item.memberId = ed.memberId;
+      next[last.store][idx] = item;
+      const name = getMemberName(next.familyMembers, item.memberId);
+      next.lastActions[chatId] = { ...last, summary: `Makan ${name} (${item.slot}): ${item.menu} (~${item.calories} kkal)` };
+      return { nextSnapshot: next, changed: true };
+    }
+    if (last.store === 'finances') {
+      if (ed.amount > 0) item.amount = ed.amount;
+      if (ed.newText) item.title = ed.newText.charAt(0).toUpperCase() + ed.newText.slice(1);
+      if (ed.memberId) item.memberId = ed.memberId;
+      next[last.store][idx] = item;
+      next.lastActions[chatId] = { ...last, summary: `${item.title} (${formatCurrencyIdr(item.amount)})` };
+      return { nextSnapshot: next, changed: true };
+    }
+    if (ed.newText) item.title = ed.newText.charAt(0).toUpperCase() + ed.newText.slice(1);
+    if (ed.memberId) item.memberId = ed.memberId;
+    next[last.store][idx] = item;
+    next.lastActions[chatId] = { ...last, summary: item.title || last.summary };
+    return { nextSnapshot: next, changed: true };
+  }
+
+  return { nextSnapshot: next, changed: false };
 }
 
 export default async (req) => {
@@ -369,10 +562,18 @@ export default async (req) => {
     }
 
     const isMutating = MUTATING_KINDS.has(intent.kind);
+    let workingSnapshot = snapshot;
+    const replyBeforeMutate = intent.kind === 'undo_last' ? buildReplyForIntent(intent, snapshot) : '';
+
     if (isMutating) {
       const { modified } = await enqueueInboxUpdate(store, update, true);
       if (!modified) {
         return Response.json({ ok: true, duplicate: true }, { headers: { 'Cache-Control': 'no-store' } });
+      }
+
+      const applied = applyIntentToSnapshot(snapshot, intent, update.update_id);
+      if (applied.changed) {
+        workingSnapshot = await saveSnapshot(store, applied.nextSnapshot);
       }
 
       if (intent.kind === 'claim_identity' && intent.senderId) {
@@ -397,7 +598,13 @@ export default async (req) => {
     }
 
     const replyChatId = intent.chatId || config.allowedChatIds?.[0] || '';
-    const replyText = buildReplyForIntent(intent, snapshot);
+    const baseReplyText = replyBeforeMutate || buildReplyForIntent(intent, workingSnapshot);
+    const shouldAppendEditHint =
+      isMutating &&
+      !['claim_identity', 'undo_last', 'edit_last', 'update_body_metrics'].includes(intent.kind);
+    const replyText = baseReplyText
+      ? `${baseReplyText}${shouldAppendEditHint ? EDIT_HINT_FOOTER : ''}`
+      : '';
     if (replyChatId && replyText) {
       try {
         await sendTelegramMessage(config.botToken, replyChatId, replyText);

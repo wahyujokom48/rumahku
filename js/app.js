@@ -4629,7 +4629,7 @@ function bindGlobalEvents() {
 
   els.viewContainer.addEventListener('click', async (e) => {
     const target = e.target.closest(
-      '[data-action], #btn-connect-drive, #btn-smart-merge-drive, #btn-sync-drive-now, #btn-restore-drive-now, #btn-test-telegram, #btn-run-auto-reminders-now, #btn-pull-telegram-settings, #btn-enable-tg-webhook, #btn-disable-tg-webhook, #btn-check-tg-webhook, #btn-remove-pin, #btn-export-catalog, #btn-export-full'
+      '[data-action], #btn-connect-drive, #btn-connect-google-cloud-247, #btn-test-google-cloud-247, #btn-smart-merge-drive, #btn-sync-drive-now, #btn-restore-drive-now, #btn-test-telegram, #btn-run-auto-reminders-now, #btn-pull-telegram-settings, #btn-enable-tg-webhook, #btn-disable-tg-webhook, #btn-check-tg-webhook, #btn-remove-pin, #btn-export-catalog, #btn-export-full'
     );
     if (!target) return;
 

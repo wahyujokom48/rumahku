@@ -1,4 +1,10 @@
 import { getStore } from '@netlify/blobs';
+import {
+  isGoogleConfigured,
+  readCatalogFromGoogleSheets,
+  writeCatalogToGoogleSheets
+} from './google-cloud.mjs';
+import { DEFAULT_FAMILY_MEMBERS, DEFAULT_ROOMS } from './telegram-store.mjs';
 
 const CATALOG_KEY = 'catalog';
 
@@ -180,15 +186,109 @@ export function mergeFamilyCatalogs(remoteCatalog, incomingCatalog, incomingTomb
   return merged;
 }
 
-export async function getCloudCatalog(store) {
-  const saved = await store.get(CATALOG_KEY, { type: 'json' });
-  if (!saved || saved.app !== 'RUMAHKU') {
-    return null;
+function createEmptyCatalog() {
+  const nowIso = new Date().toISOString();
+  const base = {
+    app: 'RUMAHKU',
+    schemaVersion: 6,
+    revision: 0,
+    updatedAt: nowIso,
+    exportedAt: nowIso,
+    tombstones: {},
+    settings: {},
+    files: []
+  };
+  for (const key of SYNC_STORE_KEYS) {
+    base[key] = [];
   }
-  return saved;
+  base.familyMembers = DEFAULT_FAMILY_MEMBERS.map((m) => ({ ...m }));
+  base.rooms = DEFAULT_ROOMS.map((r) => ({ ...r }));
+  return base;
+}
+
+export async function getCloudCatalog(store, { preferRemoteSheets = true } = {}) {
+  let blobSaved = null;
+  try {
+    const saved = await store.get(CATALOG_KEY, { type: 'json' });
+    if (saved && saved.app === 'RUMAHKU') blobSaved = saved;
+  } catch {
+    // Ignore blob error if running outside Netlify Blobs
+  }
+
+  if (preferRemoteSheets && isGoogleConfigured()) {
+    try {
+      const sheetCatalog = await readCatalogFromGoogleSheets();
+      if (sheetCatalog && sheetCatalog.app === 'RUMAHKU') {
+        const sheetRev = Number(sheetCatalog.revision || 0);
+        const blobRev = Number(blobSaved?.revision || 0);
+        if (!blobSaved || sheetRev >= blobRev) {
+          if (sheetRev > blobRev) {
+            store.setJSON(CATALOG_KEY, sheetCatalog).catch(() => {});
+          }
+          return sheetCatalog;
+        }
+      }
+    } catch (err) {
+      console.warn('Google Sheets read fallback to Blobs:', err?.message || err);
+    }
+  }
+
+  return blobSaved;
 }
 
 export async function saveCloudCatalog(store, catalog) {
-  await store.setJSON(CATALOG_KEY, catalog);
+  try {
+    await store.setJSON(CATALOG_KEY, catalog);
+  } catch (err) {
+    console.warn('Blob save warning:', err?.message || err);
+  }
+
+  if (isGoogleConfigured()) {
+    try {
+      await writeCatalogToGoogleSheets(catalog);
+    } catch (err) {
+      console.error('Google Sheets sync write error:', err?.message || err);
+    }
+  }
   return catalog;
+}
+
+/**
+ * Mutate the shared cloud catalog directly (used by Telegram webhook)
+ * so every device gets updates automatically via /api/family-sync & Google Sheets.
+ */
+export async function mutateCloudCatalog(mutatorFn) {
+  const store = getFamilySyncStore();
+  const existing = (await getCloudCatalog(store)) || createEmptyCatalog();
+  const working = {
+    ...existing,
+    tombstones: { ...(existing.tombstones || {}) },
+    settings: { ...(existing.settings || {}) }
+  };
+  for (const key of SYNC_STORE_KEYS) {
+    working[key] = Array.isArray(existing[key]) ? [...existing[key]] : [];
+  }
+  if (working.familyMembers.length === 0) {
+    working.familyMembers = DEFAULT_FAMILY_MEMBERS.map((m) => ({ ...m }));
+  }
+  if (working.rooms.length === 0) {
+    working.rooms = DEFAULT_ROOMS.map((r) => ({ ...r }));
+  }
+
+  const result = await mutatorFn(working);
+  if (!result || result.changed === false) {
+    return { catalog: existing, changed: false, meta: result?.meta };
+  }
+
+  const nowIso = new Date().toISOString();
+  const nextCatalog = {
+    ...working,
+    app: 'RUMAHKU',
+    schemaVersion: 6,
+    revision: Number(existing.revision || 0) + 1,
+    updatedAt: nowIso,
+    exportedAt: nowIso
+  };
+  await saveCloudCatalog(store, nextCatalog);
+  return { catalog: nextCatalog, changed: true, meta: result.meta };
 }

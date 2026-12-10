@@ -104,6 +104,8 @@ export async function getSnapshot(store) {
     documents: Array.isArray(snap?.documents) ? snap.documents : [],
     notes: Array.isArray(snap?.notes) ? snap.notes : [],
     lastActions: snap?.lastActions && typeof snap.lastActions === 'object' ? snap.lastActions : {},
+    pendingEdits: snap?.pendingEdits && typeof snap.pendingEdits === 'object' ? snap.pendingEdits : {},
+    messageItemMap: snap?.messageItemMap && typeof snap.messageItemMap === 'object' ? snap.messageItemMap : {},
     updatedAt: snap?.updatedAt || null
   };
 }
@@ -141,6 +143,13 @@ export async function saveSnapshot(store, snapshot) {
         }))
       : [],
     lastActions: snapshot?.lastActions && typeof snapshot.lastActions === 'object' ? snapshot.lastActions : {},
+    pendingEdits: snapshot?.pendingEdits && typeof snapshot.pendingEdits === 'object' ? snapshot.pendingEdits : {},
+    messageItemMap: (() => {
+      const raw = snapshot?.messageItemMap && typeof snapshot.messageItemMap === 'object' ? snapshot.messageItemMap : {};
+      const entries = Object.entries(raw);
+      if (entries.length <= 80) return raw;
+      return Object.fromEntries(entries.slice(-80));
+    })(),
     updatedAt: new Date().toISOString()
   };
 

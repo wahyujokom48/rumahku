@@ -1196,6 +1196,18 @@ export function renderPengaturanView(state) {
           Status saat ini: <strong>${isConnected ? `Terhubung sebagai ${escapeHtml(state.driveSession.user?.emailAddress || 'Akun Google')}` : 'Belum terhubung (mode lokal & tautan manual)'}</strong>
           ${state.settings.lastDriveSyncAt ? ` · Sinkronisasi terakhir: ${new Date(state.settings.lastDriveSyncAt).toLocaleString('id-ID')}` : ''}
         </p>
+
+        <div class="field" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border-subtle);gap:8px;">
+          <strong style="font-size:0.95rem;">Sinkronisasi Cloud 24/7 Antar Perangkat (Google Sheets &amp; Drive Server-Side)</strong>
+          <p class="field-hint" style="margin:0;">
+            Dengan alur OAuth2 Server-Side (sama seperti WorkLog Assistant), semua perangkat (HP Suami, HP Istri, Laptop) dan Bot Telegram langsung membaca &amp; menulis ke Google Sheets + Google Drive yang sama secara otomatis 24/7 tanpa token kedaluwarsa.
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" class="btn btn-primary" id="btn-connect-google-cloud-247">Hubungkan Google Cloud 24/7</button>
+            <button type="button" class="btn btn-secondary" id="btn-test-google-cloud-247">Test Koneksi &amp; Sinkron Sekarang</button>
+          </div>
+          <p id="google-cloud-247-feedback" class="field-hint" style="margin:0;" aria-live="polite"></p>
+        </div>
       </section>
 
       <section class="panel-card" aria-labelledby="telegram-ai-heading">

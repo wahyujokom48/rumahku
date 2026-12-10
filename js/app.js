@@ -5695,6 +5695,37 @@ function bindGlobalEvents() {
       return;
     }
 
+    if (target.id === 'btn-connect-google-cloud-247') {
+      window.location.href = '/api/google-oauth?action=start';
+      return;
+    }
+
+    if (target.id === 'btn-test-google-cloud-247') {
+      const feedbackEl = document.getElementById('google-cloud-247-feedback');
+      const prevLabel = target.textContent;
+      target.disabled = true;
+      target.textContent = 'Menguji koneksi...';
+      try {
+        const res = await fetch('/api/google-oauth?action=test', { cache: 'no-store' });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.message || data?.error || `Google Cloud belum terhubung (HTTP ${res.status}).`);
+        }
+        await pushCloudSync({ silent: true, rerender: true });
+        const okMsg = `✅ ${data.message} Spreadsheet ID: ${data.spreadsheetId}`;
+        if (feedbackEl) feedbackEl.textContent = okMsg;
+        showToast('Google Sheets & Drive 24/7 aktif & tersinkron!');
+      } catch (err) {
+        const errMsg = err.message || 'Gagal menguji koneksi Google Cloud 24/7.';
+        if (feedbackEl) feedbackEl.textContent = errMsg;
+        showToast(errMsg);
+      } finally {
+        target.disabled = false;
+        target.textContent = prevLabel;
+      }
+      return;
+    }
+
     if (target.id === 'btn-check-tg-webhook') {
       const feedbackEl = document.getElementById('tg-webhook-feedback');
       const prevLabel = target.textContent;

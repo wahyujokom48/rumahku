@@ -132,7 +132,7 @@ export default async (req) => {
         await callTelegramApi(botToken, 'setWebhook', {
           url: webhookUrl,
           secret_token: nextConfig.secretToken,
-          allowed_updates: ['message', 'channel_post'],
+          allowed_updates: ['message', 'channel_post', 'callback_query'],
           drop_pending_updates: false
         });
 
